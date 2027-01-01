@@ -73,6 +73,7 @@ pub fn run() {
             return;
         }
         update::clean();
+        crate::glove::Glove::recover();
         setup::sync_version();
         register(CLASS, wndproc, false);
         let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("TykTyk"), WS_POPUP, 0, 0, 0, 0, None, None, instance(), None) else { return };

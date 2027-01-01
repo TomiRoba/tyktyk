@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- The hand no longer disappears over the Start menu.
+
 ## 0.2.2
 
 - The hand stays above menus: before, it slipped behind a right-click menu.

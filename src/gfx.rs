@@ -116,9 +116,19 @@ impl Surface {
     }
 
     pub fn icon(&self) -> HICON {
+        self.make_icon(None)
+    }
+
+    /// The whole bitmap as a mouse cursor whose active point is `hot`.
+    pub fn cursor(&self, hot: (i32, i32)) -> HCURSOR {
+        HCURSOR(self.make_icon(Some(hot)).0)
+    }
+
+    fn make_icon(&self, hot: Option<(i32, i32)>) -> HICON {
+        let (x, y) = hot.unwrap_or_default();
         unsafe {
             let mask = CreateBitmap(self.w, self.h, 1, 1, None);
-            let info = ICONINFO { fIcon: TRUE, hbmMask: mask, hbmColor: self.bitmap, ..Default::default() };
+            let info = ICONINFO { fIcon: hot.is_none().into(), xHotspot: x as u32, yHotspot: y as u32, hbmMask: mask, hbmColor: self.bitmap };
             let icon = CreateIconIndirect(&info).unwrap_or_default();
             let _ = DeleteObject(mask);
             icon

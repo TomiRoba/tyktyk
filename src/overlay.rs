@@ -1,7 +1,7 @@
 //! The pointer on screen. It lives on its own thread that exists only while the pointer is on,
 //! wakes up on mouse input and sleeps again as soon as the animation settles.
 
-use crate::{art, canvas, config::Config, gfx::Surface, motion::*, sound, win::*};
+use crate::{art, canvas, config::Config, gfx::Surface, glove::Glove, motion::*, sound, win::*};
 use std::{collections::VecDeque, sync::{atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::*, Arc, Mutex}, thread::JoinHandle};
 use windows::{core::*, Win32::{
     Foundation::*, Graphics::{Dwm::DwmFlush, Gdi::*}, Security::*,
@@ -16,6 +16,8 @@ const MSG_CONFIG: u32 = WM_APP + 2;
 const MSG_RECHECK: u32 = WM_APP + 3;
 /// Runs for a moment after a press, when menus tend to pop up under a still mouse.
 const TIMER_MENU: usize = 1;
+/// Runs while the hand is the mouse cursor, to notice the Start menu closing under a still mouse.
+const TIMER_COVER: usize = 2;
 const FLASHES: usize = 3;
 const FLASH_RADIUS: f32 = 50.0;
 
@@ -108,6 +110,7 @@ struct State {
     bounds: Bounds,
     dpi: f32,
     cursor_hidden: bool,
+    glove: Glove,
     suspended: bool,
     covered: bool,
     /// Left = 1, right = 2, as seen by raw input.
@@ -204,6 +207,7 @@ impl State {
             bounds: Bounds::default(),
             dpi: 1.0,
             cursor_hidden: false,
+            glove: Glove::default(),
             suspended: false,
             covered: false,
             buttons: 0,
@@ -256,8 +260,13 @@ impl State {
             MSG_CONFIG => {
                 self.cfg = self.shared.lock().unwrap().clone();
                 self.shown = None;
+                self.glove.stale();
             }
             MSG_RECHECK => self.recheck(),
+            WM_TIMER if msg.wParam.0 == TIMER_COVER => {
+                let _ = KillTimer(self.hwnd, TIMER_COVER); // the next frame sets it again if needed
+                self.last_cover_check = -1.0;
+            }
             WM_TIMER if msg.wParam.0 == TIMER_MENU => {
                 self.stay_on_top();
                 if now() - self.last_press > 1.2 {
@@ -302,7 +311,7 @@ impl State {
     }
 
     unsafe fn press(&mut self) {
-        if self.suspended || self.covered || canvas::active() {
+        if self.suspended || canvas::active() {
             return;
         }
         let mut p = POINT::default();
@@ -355,7 +364,8 @@ impl State {
         }
     }
 
-    /// The Start menu and friends live above every normal window, so the hand cannot cover them.
+    /// The Start menu and friends live above every normal window, so there the hand
+    /// turns into the mouse cursor itself.
     unsafe fn is_covered(&self, p: POINT) -> bool {
         let Some(get) = self.band else { return false };
         let mut band = 0;
@@ -368,6 +378,7 @@ impl State {
             let _ = MagShowSystemCursor(true);
             self.cursor_hidden = false;
         }
+        self.glove.take_off();
         let _ = ShowWindow(self.hwnd, SW_HIDE);
         self.shown = None;
         self.tilt.reset();
@@ -389,7 +400,7 @@ impl State {
             self.covered = self.is_covered(p);
             self.stay_on_top();
         }
-        if self.suspended || self.covered {
+        if self.suspended {
             self.hide();
             return self.draw_flashes(t);
         }
@@ -398,6 +409,7 @@ impl State {
         if monitor != self.monitor {
             self.monitor = monitor;
             self.shown = None;
+            self.glove.stale();
             let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(monitor, &mut info);
             let r = info.rcMonitor;
@@ -414,13 +426,32 @@ impl State {
             if !self.cfg.muted {
                 let _ = self.sound.send(sound::Cmd::Play(self.cfg.sound, self.cfg.volume, hit.energy));
             }
-            if self.cfg.flashes && hit.flash > 0 {
+            if self.cfg.flashes && hit.flash > 0 && !self.covered {
                 self.spawn_flash(hit.flash, at, t);
             }
         }
-        self.draw_pointer(p, tilt, pose);
+        let behind = self.covered && self.draw_cursor(tilt, pose);
+        if !self.covered {
+            self.draw_pointer(p, tilt, pose);
+            self.glove.take_off();
+        }
         let flashing = self.draw_flashes(t);
-        !still || !self.tap.idle() || flashing
+        !still || !self.tap.idle() || flashing || behind
+    }
+
+    unsafe fn draw_cursor(&mut self, tilt: f32, pose: Pose) -> bool {
+        let unit = art::UNIT * art::SIZES[self.cfg.size] * self.dpi;
+        let limit = (self.bounds.bottom - self.bounds.top) as i32;
+        let behind = self.glove.wear(self.cfg.style, self.cfg.color, unit, limit, tilt, pose);
+        if self.cursor_hidden {
+            let _ = MagShowSystemCursor(true);
+            self.cursor_hidden = false;
+        }
+        SetTimer(self.hwnd, TIMER_COVER, 200, None);
+        if self.shown.take().is_some() {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+        behind
     }
 
     unsafe fn draw_pointer(&mut self, p: POINT, tilt: f32, pose: Pose) {
@@ -499,6 +530,7 @@ impl State {
 impl Drop for State {
     fn drop(&mut self) {
         unsafe {
+            self.glove.take_off();
             let _ = MagShowSystemCursor(true);
             let _ = MagUninitialize();
             for h in self.hooks {

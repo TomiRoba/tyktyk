@@ -3,6 +3,7 @@ pub mod art;
 pub mod canvas;
 pub mod config;
 pub mod gfx;
+pub mod glove;
 pub mod motion;
 pub mod overlay;
 pub mod presentation;

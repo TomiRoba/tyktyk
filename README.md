@@ -72,7 +72,7 @@ The interface is in English or Russian, following your Windows language.
 ## Good to know
 
 - On Zoom, Meet or OBS, share your **entire screen**. Sharing a single window leaves the hand out.
-- Over the Start menu and apps running as administrator you get the normal cursor back. Windows does not let other programs draw there.
+- Over the Start menu the hand still taps, but without the bursts. Over apps running as administrator you get the normal cursor back: Windows does not let other programs draw there.
 
 ## Build from source
 

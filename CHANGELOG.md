@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- The hand no longer hides when Start, quick settings or notifications open under a still mouse.
+
 ## 0.2.3
 
 - The hand no longer disappears over the Start menu.

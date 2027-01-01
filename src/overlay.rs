@@ -14,7 +14,8 @@ pub const MSG_TAP: u32 = WM_APP + 1;
 pub const MSG_DRAW: u32 = WM_APP + 4;
 const MSG_CONFIG: u32 = WM_APP + 2;
 const MSG_RECHECK: u32 = WM_APP + 3;
-/// Runs for a moment after a press, when menus tend to pop up under a still mouse.
+/// Runs for a moment after a press or a change of window, when menus and system panels
+/// tend to slide in under a still mouse.
 const TIMER_MENU: usize = 1;
 /// Runs while the hand is the mouse cursor, to notice the Start menu closing under a still mouse.
 const TIMER_COVER: usize = 2;
@@ -100,7 +101,7 @@ struct State {
     cfg: Config,
     sound: Sender<sound::Cmd>,
     hooks: [HWINEVENTHOOK; 3],
-    last_press: f64,
+    watch_from: f64,
     tilt: Tilt,
     tap: Tap,
     series: Series,
@@ -197,7 +198,7 @@ impl State {
             cfg,
             sound,
             hooks: [hook(EVENT_SYSTEM_FOREGROUND), hook(EVENT_SYSTEM_DESKTOPSWITCH), hook(EVENT_SYSTEM_MENUPOPUPSTART)],
-            last_press: 0.0,
+            watch_from: 0.0,
             tilt: Tilt::default(),
             tap: Tap::default(),
             series: Series::default(),
@@ -268,8 +269,8 @@ impl State {
                 self.last_cover_check = -1.0;
             }
             WM_TIMER if msg.wParam.0 == TIMER_MENU => {
-                self.stay_on_top();
-                if now() - self.last_press > 1.2 {
+                self.last_cover_check = -1.0; // the next frame looks again
+                if now() - self.watch_from > 1.2 {
                     let _ = KillTimer(self.hwnd, TIMER_MENU);
                 }
             }
@@ -317,8 +318,7 @@ impl State {
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         let t = now();
-        self.last_press = t;
-        SetTimer(self.hwnd, TIMER_MENU, 100, None);
+        self.watch();
         let hit = self.series.press(t, self.cfg.mood);
         self.tap.press(hit, t);
         if self.presses.len() < 2 {
@@ -331,11 +331,17 @@ impl State {
         }
     }
 
+    unsafe fn watch(&mut self) {
+        self.watch_from = now();
+        SetTimer(self.hwnd, TIMER_MENU, 100, None);
+    }
+
     /// Something changed around us: window in front, desktop or displays.
     unsafe fn recheck(&mut self) {
         self.suspended = !on_user_desktop() || foreground_out_of_reach();
         self.monitor = HMONITOR::default();
         self.last_cover_check = -1.0;
+        self.watch();
         self.shown = None;
         if self.cursor_hidden && !self.suspended {
             let _ = MagShowSystemCursor(false); // some transitions bring the system cursor back

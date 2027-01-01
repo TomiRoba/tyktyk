@@ -12,6 +12,8 @@ pub const CLASS: PCWSTR = w!("TykTykApp");
 const MSG_TRAY: u32 = WM_APP + 10;
 const MSG_SHOW: u32 = WM_APP + 11;
 const MSG_UPDATE: u32 = WM_APP + 12;
+/// The canvas has shown its label once more.
+pub const MSG_HINT: u32 = WM_APP + 13;
 const TIMER_FIRST_CHECK: usize = 1;
 const TIMER_CHECK: usize = 2;
 const KEY_TOGGLE: i32 = 1;
@@ -75,6 +77,7 @@ pub fn run() {
         register(CLASS, wndproc, false);
         let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("TykTyk"), WS_POPUP, 0, 0, 0, 0, None, None, instance(), None) else { return };
         let (cfg, first_run) = Config::load();
+        canvas::HINTS.store(cfg.hints, std::sync::atomic::Ordering::SeqCst);
         let state = Box::new(App {
             hwnd,
             cfg,
@@ -469,6 +472,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             _ => {}
         },
         MSG_SHOW => settings::open(),
+        MSG_HINT => {
+            a.cfg.hints = canvas::HINTS.load(std::sync::atomic::Ordering::SeqCst);
+            a.cfg.save();
+        }
         MSG_UPDATE => a.update_done(*Box::from_raw(lp.0 as *mut update::Outcome)),
         WM_TIMER => {
             if wp.0 == TIMER_FIRST_CHECK {

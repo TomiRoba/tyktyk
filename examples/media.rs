@@ -52,7 +52,7 @@ fn pointers(out: &Path) {
         for (i, color) in [0xFFFFFF, 0xFFFFFF, 0xF8D3B0, 0x3B82F6, 0xFFFFFF].into_iter().enumerate() {
             let x = 40.0 + 244.0 * i as f32;
             fill(&mut pm, (x, 30.0, 224.0, 240.0), 26.0, 0xFFF1C2);
-            let k = [1.6, 1.5, 1.6, 1.9, 2.0][i];
+            let k = [1.6, 1.7, 1.6, 1.9, 2.0][i];
             art::draw_hand(&mut pm, i, color, Transform::from_translate(x + 110.0, 70.0).pre_scale(k, k));
         }
     }

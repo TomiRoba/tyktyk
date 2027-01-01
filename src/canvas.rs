@@ -2,8 +2,8 @@
 //! Left button draws, right button (or Esc) wipes the sheet and leaves.
 //! The sheet, its bitmap and its thread exist only while it is open.
 
-use crate::{art, gfx::Surface, overlay, win::*};
-use std::{cell::Cell, sync::atomic::{AtomicBool, Ordering::SeqCst}};
+use crate::{app, art, gfx::Surface, overlay, win::*};
+use std::{cell::Cell, sync::atomic::{AtomicBool, AtomicU8, Ordering::SeqCst}};
 use tiny_skia::*;
 use windows::{core::*, Win32::{
     Foundation::*, Graphics::{Dwm::DwmFlush, Gdi::*},
@@ -11,6 +11,8 @@ use windows::{core::*, Win32::{
 }};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Openings left that still show the label with the rules.
+pub static HINTS: AtomicU8 = AtomicU8::new(0);
 const CLASS: PCWSTR = w!("TykTykCanvas");
 
 pub fn active() -> bool {
@@ -70,7 +72,13 @@ unsafe fn run(pen: u32, release_left: bool) {
         last: None,
         mid: (0.0, 0.0),
     };
-    c.blank();
+    let hint = HINTS.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok();
+    c.blank(hint);
+    if hint {
+        if let Ok(h) = FindWindowW(app::CLASS, None) {
+            let _ = PostMessageW(h, app::MSG_HINT, WPARAM(0), LPARAM(0));
+        }
+    }
     c.show(1.0);
     CANVAS.set(&mut c);
     let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -97,8 +105,8 @@ fn round(width: f32) -> Stroke {
 }
 
 impl Canvas {
-    /// Clean sheet: a cartoon frame around the screen and a label with the two rules.
-    fn blank(&mut self) {
+    /// Clean sheet: a cartoon frame around the screen and, for beginners, a label with the two rules.
+    fn blank(&mut self, hint: bool) {
         let (w, h, k) = (self.surface.w as f32, self.surface.h as f32, self.dpi);
         {
             let mut pm = self.surface.pixmap();
@@ -108,6 +116,9 @@ impl Canvas {
                 let path = art::round_rect(inset * k, inset * k, w - 2.0 * inset * k, h - 2.0 * inset * k, 14.0 * k);
                 pm.stroke_path(&path, &art::paint(art::rgb(color, 1.0)), &round(width * k), Transform::identity(), None);
             }
+        }
+        if !hint {
+            return;
         }
         let text = tr("Left button draws · right button exits", "Левая кнопка рисует · правая выходит");
         unsafe {

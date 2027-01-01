@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- The hand stays above menus: before, it slipped behind a right-click menu.
+- New rocket pointer instead of the paw.
+- Drawing explains its buttons only the first two times.
+- Two sounds fewer: slap and squeak are gone.
+
 ## 0.2.1
 
 - New tray icon: a paw, outlined when off and solid when on.

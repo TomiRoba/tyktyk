@@ -7,7 +7,7 @@ use windows::{core::*, Win32::{Media::{Audio::*, MediaFoundation::*}, System::Co
 
 const RATE: u32 = 44100;
 const VOICES: usize = 4;
-pub const CUSTOM: usize = 4;
+pub const CUSTOM: usize = 2;
 const MAX_SECONDS: usize = 4;
 
 #[derive(Clone)]
@@ -134,10 +134,10 @@ fn load(i: usize) -> Vec<i16> {
     }
 }
 
-/// 0 knock, 1 slap, 2 pop, 3 squeak.
+/// 0 knock, 1 pop.
 fn synth(kind: usize) -> Vec<i16> {
-    let len = [0.13, 0.15, 0.11, 0.17][kind];
-    let (mut seed, mut low, mut phase, mut peak) = (0x1234_5678u32, 0.0f32, 0.0f32, 0.0f32);
+    let len = [0.13, 0.11][kind];
+    let (mut seed, mut phase, mut peak) = (0x1234_5678u32, 0.0f32, 0.0f32);
     let wave: Vec<f32> = (0..(len * RATE as f32) as usize)
         .map(|n| {
             let t = n as f32 / RATE as f32;
@@ -150,18 +150,9 @@ fn synth(kind: usize) -> Vec<i16> {
                     let wood = (TAU * 530.0 * t).sin() * (-75.0 * t).exp();
                     body + 0.55 * wood + 0.5 * noise * (-600.0 * t).exp()
                 }
-                1 => {
-                    low += 0.42 * (noise - low);
-                    (noise - 0.55 * low) * ((-62.0 * t).exp() + 0.5 * (-900.0 * (t - 0.011).abs()).exp())
-                        + 0.5 * (TAU * 160.0 * t).sin() * (-45.0 * t).exp()
-                }
-                2 => {
+                _ => {
                     phase += TAU * (330.0 + 900.0 * (t / len).powf(0.6)) / RATE as f32;
                     phase.sin() * (-32.0 * t).exp() * (t / 0.002).min(1.0)
-                }
-                _ => {
-                    phase += TAU * (900.0 + 850.0 * (t / len * 3.14).sin() + 40.0 * (TAU * 38.0 * t).sin()) / RATE as f32;
-                    (phase.sin() + 0.35 * (2.0 * phase).sin()) * (t / 0.008).min(1.0) * (-9.0 * t).exp()
                 }
             } * tail;
             peak = peak.max(s.abs());

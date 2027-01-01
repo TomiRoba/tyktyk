@@ -25,10 +25,10 @@ TykTyk swaps your mouse pointer for a hand on a long stick. It leans into every 
 - **Draw on the screen.** Hold the right button, press the left one, and sketch over anything.
 - **Presentation mode.** Clicks only tap and never reach your apps, so a stray click can't skip a slide.
 - **Your style.** Five pointers, any colour, five sizes, and a mood slider from gentle to unhinged.
-- **Sounds.** Knock, slap, pop, squeak, or an audio file of your own.
+- **Sounds.** Knock, pop, or an audio file of your own.
 - **Stays out of the way.** Lives in the tray, follows you across monitors, updates itself.
 
-![Five pointers: hand, paw, middle finger, arrow, star](assets/pointers.png)
+![Five pointers: hand, rocket, middle finger, arrow, star](assets/pointers.png)
 
 ## Controls
 

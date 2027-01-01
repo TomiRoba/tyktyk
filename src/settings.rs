@@ -80,7 +80,7 @@ fn rect(id: Id) -> Rect {
         Id::Flashes => r(684.0, 274.0, 44.0, 26.0),
         Id::Mood => r(300.0, 302.0, 420.0, 34.0),
         Id::Mute => r(684.0, 392.0, 44.0, 26.0),
-        Id::Sound(i) => r(292.0 + 88.0 * i as f32, 424.0, 82.0, 30.0),
+        Id::Sound(i) => r(292.0 + 147.0 * i as f32, 424.0, 142.0, 30.0),
         Id::Volume => r(SLIDER_X, 460.0, SLIDER_W, 30.0),
         Id::KeyToggle => r(588.0, 508.0, 140.0, 26.0),
         Id::KeyPresent => r(532.0, 540.0, 140.0, 26.0),
@@ -475,7 +475,7 @@ impl Ui {
                 if on {
                     ring(pm, b, 12.0, INK, 2.0);
                 }
-                let (dx, k) = [(-3.0, 0.60), (0.0, 0.55), (0.0, 0.60), (0.0, 0.72), (0.0, 0.78)][i];
+                let (dx, k) = [(-3.0, 0.60), (0.0, 0.60), (0.0, 0.60), (0.0, 0.72), (0.0, 0.78)][i];
                 art::draw_hand(pm, i, cfg.color, tf.pre_translate(b.x + 40.0 + dx, b.y + 9.0).pre_scale(k, k));
             }
             for (i, &c) in COLORS.iter().enumerate() {
@@ -504,7 +504,7 @@ impl Ui {
             say(510.0, 336.0, 210.0, 24.0, tr("Unhinged", "Безудержно"), 13.0, 500, INK, Align::Right);
 
             say(292.0, 390.0, 250.0, 28.0, tr("Sound", "Звук"), head, 700, INK, Align::Left);
-            let names = [tr("Knock", "Стук"), tr("Slap", "Шлепок"), tr("Pop", "Чпок"), tr("Squeak", "Писк"), tr("My file…", "Свой…")];
+            let names = [tr("Knock", "Стук"), tr("Pop", "Чпок"), tr("My file…", "Свой…")];
             for (i, name) in names.into_iter().enumerate() {
                 let (id, b) = (Id::Sound(i), rect(Id::Sound(i)));
                 let on = cfg.sound == i;

@@ -14,6 +14,8 @@ pub const MSG_TAP: u32 = WM_APP + 1;
 pub const MSG_DRAW: u32 = WM_APP + 4;
 const MSG_CONFIG: u32 = WM_APP + 2;
 const MSG_RECHECK: u32 = WM_APP + 3;
+/// Runs for a moment after a press, when menus tend to pop up under a still mouse.
+const TIMER_MENU: usize = 1;
 const FLASHES: usize = 3;
 const FLASH_RADIUS: f32 = 50.0;
 
@@ -95,7 +97,8 @@ struct State {
     presenting: Arc<AtomicBool>,
     cfg: Config,
     sound: Sender<sound::Cmd>,
-    hooks: [HWINEVENTHOOK; 2],
+    hooks: [HWINEVENTHOOK; 3],
+    last_press: f64,
     tilt: Tilt,
     tap: Tap,
     series: Series,
@@ -190,7 +193,8 @@ impl State {
             presenting,
             cfg,
             sound,
-            hooks: [hook(EVENT_SYSTEM_FOREGROUND), hook(EVENT_SYSTEM_DESKTOPSWITCH)],
+            hooks: [hook(EVENT_SYSTEM_FOREGROUND), hook(EVENT_SYSTEM_DESKTOPSWITCH), hook(EVENT_SYSTEM_MENUPOPUPSTART)],
+            last_press: 0.0,
             tilt: Tilt::default(),
             tap: Tap::default(),
             series: Series::default(),
@@ -254,6 +258,12 @@ impl State {
                 self.shown = None;
             }
             MSG_RECHECK => self.recheck(),
+            WM_TIMER if msg.wParam.0 == TIMER_MENU => {
+                self.stay_on_top();
+                if now() - self.last_press > 1.2 {
+                    let _ = KillTimer(self.hwnd, TIMER_MENU);
+                }
+            }
             _ => {}
         }
         DispatchMessageW(msg);
@@ -298,6 +308,8 @@ impl State {
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         let t = now();
+        self.last_press = t;
+        SetTimer(self.hwnd, TIMER_MENU, 100, None);
         let hit = self.series.press(t, self.cfg.mood);
         self.tap.press(hit, t);
         if self.presses.len() < 2 {
@@ -320,6 +332,27 @@ impl State {
             let _ = MagShowSystemCursor(false); // some transitions bring the system cursor back
         }
         let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    /// Menus, tooltips and other topmost windows open above us; climb back over them.
+    /// Windows in a higher band (the Start menu) cannot be passed and do not count.
+    unsafe fn stay_on_top(&self) {
+        if self.shown.is_none() {
+            return;
+        }
+        let mut above = GetWindow(self.hwnd, GW_HWNDPREV);
+        for _ in 0..200 {
+            let Ok(w) = above else { return };
+            let mut band = 1;
+            if let Some(get) = self.band {
+                let _ = get(w, &mut band);
+            }
+            if band <= 1 && IsWindowVisible(w).as_bool() {
+                let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+            above = GetWindow(w, GW_HWNDPREV);
+        }
     }
 
     /// The Start menu and friends live above every normal window, so the hand cannot cover them.
@@ -354,6 +387,7 @@ impl State {
         if t - self.last_cover_check > 0.08 {
             self.last_cover_check = t;
             self.covered = self.is_covered(p);
+            self.stay_on_top();
         }
         if self.suspended || self.covered {
             self.hide();

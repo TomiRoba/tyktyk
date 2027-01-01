@@ -80,16 +80,15 @@ const MIDDLE: [Part; 6] = [
 ];
 const MIDDLE_LINES: [Part; 3] = [("M -8 47 L -8 58", 3.0), ("M 8 47 L 8 58", 3.0), ("M 21 51 L 21 60", 3.0)];
 
-const PAW: [Part; 6] = [
-    ("M -6 12 L -8 32", 19.0),
-    ("M 13 15 L 12 34", 18.0),
-    ("M -25 27 L -22 44", 17.0),
-    ("M 31 30 L 27 46", 16.0),
-    ("M -32 52 Q -26 36 2 36 Q 30 36 36 52 Q 38 74 24 90 Q 2 98 -19 90 Q -34 74 -32 52 Z", 0.0),
-    ("M 2 74 L 2 94", 40.0),
+const ROCKET: Part = ("M 0 1 Q 24 20 22 52 Q 21 68 15 79 L -15 79 Q -21 68 -22 52 Q -24 20 0 1 Z", 0.0);
+/// The top half of the hull curve, closed by a soft seam.
+const NOSE: Part = ("M 0 1 Q 12 10.5 17.5 23.25 Q 0 31 -17.5 23.25 Q -12 10.5 0 1 Z", 0.0);
+const FINS: [Part; 2] = [
+    ("M -18 48 Q -38 60 -36 88 Q -25 78 -12 78 Z", 0.0),
+    ("M 18 48 Q 38 60 36 88 Q 25 78 12 78 Z", 0.0),
 ];
-/// Little claw that does the actual pointing.
-const CLAW: &str = "M -6 14 Q -5 5 0 0 Q 5 6 6 14 Z";
+const FLAME: Part = ("M -11 78 Q -16 92 0 102 Q 16 92 11 78 Z", 0.0);
+const FLAME_CORE: Part = ("M -5 80 Q -7 89 0 95 Q 7 89 5 80 Z", 0.0);
 
 const ARROW: [Part; 2] = [
     ("M 0 1 L 27 66 L 0 53 L -27 66 Z", 0.0),
@@ -145,12 +144,13 @@ pub fn draw_hand(pm: &mut PixmapMut, style: usize, color: u32, t: Transform) {
             lines(pm, &[STRIPE], rgb(0xFFFFFF, 1.0), t);
         }
         1 => {
-            silhouette(pm, &[(CLAW, 0.0)], ink, rgb(0xFFF3D6, 1.0), t);
-            let t = t.pre_translate(6.0, 9.0).pre_scale(0.94, 0.94);
-            silhouette(pm, &PAW, ink, fill, t);
-            let pink = rgb(0xFF8FA8, 1.0);
-            lines(pm, &[("M -7 22 L -8 29", 9.0), ("M 12 24 L 12 31", 8.5), ("M -23 35 L -21 41", 8.0), ("M 29 37 L 27 43", 7.5)], pink, t);
-            silhouette(pm, &[("M -12 68 Q -12 54 2 52 Q 17 54 17 68 Q 15 77 2 72 Q -11 77 -12 68 Z", 0.0)], pink, pink, t);
+            silhouette(pm, &[FLAME], ink, rgb(0xFF8A2B, 1.0), t);
+            silhouette(pm, &[FLAME_CORE], rgb(SUN, 1.0), rgb(SUN, 1.0), t.pre_translate(0.0, 2.0).pre_scale(0.9, 0.9));
+            silhouette(pm, &FINS, ink, rgb(BERRY, 1.0), t);
+            silhouette(pm, &[ROCKET], ink, fill, t);
+            silhouette(pm, &[NOSE], ink, rgb(BERRY, 1.0), t);
+            silhouette(pm, &[("M 0 47 L 0 47.1", 15.0)], ink, rgb(0x8FD8FF, 1.0), t);
+            lines(pm, &[("M -3.5 45 Q -3 42.5 -0.5 42", 2.6)], rgb(0xFFFFFF, 1.0), t);
         }
         3 => silhouette(pm, &ARROW, ink, fill, t),
         _ => {
@@ -162,8 +162,8 @@ pub fn draw_hand(pm: &mut PixmapMut, style: usize, color: u32, t: Transform) {
 }
 
 /// Where the stick disappears into the back of each pointer.
-const STICK_START: [f32; STYLES] = [92.0, 84.0, 92.0, 60.0, 50.0];
-const STICK_X: [f32; STYLES] = [2.0, 2.0, 2.0, 0.0, 0.0];
+const STICK_START: [f32; STYLES] = [92.0, 90.0, 92.0, 60.0, 50.0];
+const STICK_X: [f32; STYLES] = [2.0, 0.0, 2.0, 0.0, 0.0];
 
 fn stick(pm: &mut PixmapMut, style: usize, t: Transform) {
     let (x, top) = (STICK_X[style], STICK_START[style]);
@@ -314,8 +314,7 @@ pub fn draw_flash(pm: &mut PixmapMut, level: u8, center: (f32, f32), radius: f32
     }
 }
 
-/// One-colour tray icon on a 16-unit grid. Off: an outlined cursor arrow.
-/// On: a solid arrow with three tap marks around its tip.
+/// One-colour tray icon, a paw: outlined when off, solid when on.
 pub fn draw_tray(pm: &mut PixmapMut, size: f32, color: u32, active: bool) {
     // Drawn on a 24-unit grid, grown a little to fill the icon.
     let t = Transform::from_scale(size / 24.0, size / 24.0).pre_translate(12.0, 12.0).pre_scale(1.12, 1.12).pre_translate(-12.0, -11.6);

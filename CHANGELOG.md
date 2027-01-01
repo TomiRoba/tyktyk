@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.2.0
+
+- Installer with a folder picker, Start menu and desktop shortcuts, and start with Windows.
+- Uninstall from Windows Settings → Apps.
+- New tray icon: an outlined arrow when off, a solid one with tap marks when on.
+
+## 0.1.2
+
+- Clean title bar in the window's own colour.
+
+## 0.1.1
+
+- Faster release builds.
+
+## 0.1.0
+
+- First release: tapping hand, five pointers, bursts, sounds, drawing on screen, presentation mode, automatic updates.

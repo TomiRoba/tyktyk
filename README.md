@@ -1,64 +1,91 @@
-# TykTyk 👆
+<div align="center">
 
-**Рука на палке вместо курсора. Тыкает при каждом клике.** Бесплатно, с открытым кодом, для Windows 10 и 11.
+<img src="assets/banner.png" alt="TykTyk: a hand on a stick that taps along with every click" width="100%">
 
-[**Скачать установщик**](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe) · [Версия без установки](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [English](#english)
+<br><br>
 
-Установщик спросит папку, ярлыки и запуск вместе с Windows. Права администратора не нужны. Удаляется через «Параметры» → «Приложения».
+[![Latest release](https://img.shields.io/github/v/release/TomiRoba/tyktyk?color=E8305B&label=release)](https://github.com/TomiRoba/tyktyk/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/TomiRoba/tyktyk/ci.yml?branch=main&label=CI)](https://github.com/TomiRoba/tyktyk/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1E1738)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-3B82F6)
 
-![Настройки](assets/settings.png)
+### [Download for Windows](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe)
 
-## Что умеет
+[Portable exe](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [Changelog](CHANGELOG.md) · [Русский](README.ru.md)
 
-- **Тапает вместе с вами.** Чем чаще кликаете, тем сильнее замах и ярче вспышка. Клики при этом работают как обычно.
-- **Пять указателей:** рука, лапа, средний палец, стрелка, звезда. Любой цвет, пять размеров.
-- **Настроение** от «Нежно» до «Безудержно».
-- **Звук:** стук, шлепок, чпок, писк или ваш файл. Есть громкость и отключение.
-- **Рисование на экране.** Пока рука включена, зажмите правую кнопку и нажмите левую. Левая рисует, правая (или Esc) выходит. Цвет меняется в настройках. Ещё этот режим есть в меню значка в трее.
-- **Режим презентации** (`Ctrl+Alt+T`): клики только тапают и не доходят до программ. Клавиатура работает.
-- **Живёт в трее.** Левый клик по значку включает и выключает руку, правый открывает меню. То же делает `Ctrl+Alt+P`.
-- **Несколько мониторов** с разным масштабом.
-- **Обновляется сам** через GitHub Releases. Это можно отключить.
+</div>
 
-![Рисование](assets/draw.png)
+![Demo: the hand taps faster and faster, then circles a bar on a chart](assets/demo.gif)
 
-## Нагрузка
+TykTyk swaps your mouse pointer for a hand on a long stick. It leans into every move and pokes whatever you click. Handy for demos, lessons and calls where people keep losing your cursor.
 
-Один файл меньше мегабайта, без Electron и браузера внутри. Кадры рисуются, только пока рука движется. Когда рука выключена, её поток, окна и перехват мыши не существуют.
+## Features
 
-## Полезно знать
+- **It taps with you.** Click faster and the swings get bigger, the comic bursts louder. Your clicks still work as usual.
+- **Draw on the screen.** Hold the right button, press the left one, and sketch over anything.
+- **Presentation mode.** Clicks only tap and never reach your apps, so a stray click can't skip a slide.
+- **Your style.** Five pointers, any colour, five sizes, and a mood slider from gentle to unhinged.
+- **Sounds.** Knock, slap, pop, squeak, or an audio file of your own.
+- **Stays out of the way.** Lives in the tray, follows you across monitors, updates itself.
 
-- Показывая экран в Zoom, Meet или OBS, выбирайте **весь экран**, а не одно окно.
-- Файл не подписан платным сертификатом, поэтому SmartScreen может предупредить при первом запуске: «Подробнее» → «Выполнить в любом случае».
-- Над меню «Пуск» и окнами, запущенными от администратора, возвращается обычный курсор: Windows не даёт рисовать поверх них.
+![Five pointers: hand, paw, middle finger, arrow, star](assets/pointers.png)
 
-## Сборка
+## Controls
+
+| Action | How |
+| --- | --- |
+| Show or hide the hand | `Ctrl` `Alt` `P`, or click the tray icon |
+| Start drawing | With the hand on: hold the right button, press the left |
+| Draw / finish | Left button / right button or `Esc` |
+| Presentation mode | `Ctrl` `Alt` `T` |
+| Menu and settings | Right-click the tray icon |
+
+Both shortcuts can be changed in Settings.
+
+## Install
+
+<img src="assets/setup-en.png" alt="Installer with a folder picker and four options" width="520">
+
+Run `TykTyk-Setup.exe`, pick a folder, done. No administrator rights needed. To remove it, use Windows Settings → Apps.
+
+> [!NOTE]
+> The exe has no paid code-signing certificate, so SmartScreen may warn you the first time: **More info → Run anyway**. Each release lists its SHA-256 in `latest.txt`.
+
+## Light on your PC
+
+One file under 1 MB, no browser engine inside. Frames are drawn only while the hand moves.
+
+| State | CPU, one core | Memory |
+| --- | --- | --- |
+| Hand off, sitting in the tray | 0% | 3–5 MB |
+| Hand on, mouse still | 0% | about 7 MB |
+| Mouse moving | about 17% | about 7 MB |
+
+<sub>Measured on one Windows 11 machine at 1920×1080 with version 0.1.0.</sub>
+
+## Settings
+
+<img src="assets/settings-en.png" alt="Settings window" width="720">
+
+The interface is in English or Russian, following your Windows language.
+
+## Good to know
+
+- On Zoom, Meet or OBS, share your **entire screen**. Sharing a single window leaves the hand out.
+- Over the Start menu and apps running as administrator you get the normal cursor back. Windows does not let other programs draw there.
+
+## Build from source
 
 ```
+git clone https://github.com/TomiRoba/tyktyk
+cd tyktyk
 cargo build --release
 ```
 
-Чтобы выпустить обновление: поднимите `version` в `Cargo.toml` и отправьте тег `v<версия>`. Остальное сделает GitHub Actions.
-
----
-
-## English
-
-**A hand on a stick instead of your cursor. It taps on every click.** Free and open source, for Windows 10 and 11.
-
-[**Download the installer**](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe) · [Portable exe](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe)
-
-- Faster clicking means bigger swings and louder comic bursts; clicks still work as usual.
-- Five pointers, any colour, five sizes, a mood slider, built-in sounds or your own file.
-- **Draw on screen:** with the hand on, hold the right button and press the left one. Left draws, right (or Esc) exits.
-- **Presentation mode** (`Ctrl+Alt+T`): clicks only tap and never reach your apps.
-- Lives in the tray, toggles with `Ctrl+Alt+P`, updates itself from GitHub Releases.
-- Share your **entire screen**, not a single window, so others can see it.
-
-The interface follows the Windows display language (English or Russian).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the code map and the release steps.
 
 ## Credits
 
-The idea of a tapping hand pointer was inspired by [Pokey](https://pokeyapp.com/) for macOS. TykTyk is an independent project, not affiliated with it; all code, drawings and sounds here are original.
+Inspired by the idea behind [Pokey](https://pokeyapp.com/) for macOS. TykTyk is an independent project and is not affiliated with it. All code, drawings and sounds here are its own.
 
-[MIT](LICENSE)
+Released under the [MIT license](LICENSE).

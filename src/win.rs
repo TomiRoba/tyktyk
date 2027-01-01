@@ -16,10 +16,15 @@ pub fn instance() -> HINSTANCE {
 }
 
 /// Picks the English or Russian text by the Windows display language.
+/// TYKTYK_LANG=en|ru overrides it.
 pub fn tr(en: &'static str, ru: &'static str) -> &'static str {
     static RU: OnceLock<bool> = OnceLock::new();
-    // Belarusian, Kazakh and Russian users get the Russian text.
-    if *RU.get_or_init(|| matches!(unsafe { GetUserDefaultUILanguage() } & 0x3FF, 0x19 | 0x23 | 0x3F)) { ru } else { en }
+    let ru_ui = || match std::env::var("TYKTYK_LANG") {
+        Ok(l) => l == "ru",
+        // Belarusian, Kazakh and Russian users get the Russian text.
+        Err(_) => matches!(unsafe { GetUserDefaultUILanguage() } & 0x3FF, 0x19 | 0x23 | 0x3F),
+    };
+    if *RU.get_or_init(ru_ui) { ru } else { en }
 }
 
 pub type WndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;

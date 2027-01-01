@@ -1,0 +1,19 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: TykTyk version
+      description: Shown at the bottom of Settings.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows version, number of monitors, display scaling

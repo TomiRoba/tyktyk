@@ -11,7 +11,7 @@
 
 ### [Download for Windows](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe)
 
-[Portable exe](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [Changelog](CHANGELOG.md) · [Русский](README.ru.md)
+[Changelog](CHANGELOG.md) · [Русский](README.ru.md)
 
 </div>
 

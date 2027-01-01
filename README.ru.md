@@ -10,7 +10,7 @@
 
 ### [Скачать для Windows](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe)
 
-[Версия без установки](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [English](README.md)
+[English](README.md)
 
 </div>
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- New tray icon: a paw, outlined when off and solid when on.
+- One download: the installer. Automatic updates use the same file.
+
 ## 0.2.0
 
 - Installer with a folder picker, Start menu and desktop shortcuts, and start with Windows.

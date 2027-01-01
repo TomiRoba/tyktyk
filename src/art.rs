@@ -317,17 +317,16 @@ pub fn draw_flash(pm: &mut PixmapMut, level: u8, center: (f32, f32), radius: f32
 /// One-colour tray icon on a 16-unit grid. Off: an outlined cursor arrow.
 /// On: a solid arrow with three tap marks around its tip.
 pub fn draw_tray(pm: &mut PixmapMut, size: f32, color: u32, active: bool) {
-    let t = Transform::from_scale(size / 16.0, size / 16.0);
+    // Drawn on a 24-unit grid, grown a little to fill the icon.
+    let t = Transform::from_scale(size / 24.0, size / 24.0).pre_translate(12.0, 12.0).pre_scale(1.12, 1.12).pre_translate(-12.0, -11.6);
     let p = paint(rgb(color, 1.0));
-    if active {
-        let arrow = path("M 5.6 5.6 L 14.4 8.9 L 10.5 10.5 L 8.9 14.4 Z");
-        pm.fill_path(&arrow, &p, FillRule::Winding, t, None);
-        pm.stroke_path(&arrow, &p, &round(1.5), t, None);
-        for mark in ["M 6 0.9 L 6 2.5", "M 0.9 6 L 2.5 6", "M 2 2 L 3.2 3.2"] {
-            pm.stroke_path(&path(mark), &p, &round(1.5), t, None);
+    let pad = path("M 12 11.5 C 9 11.5 6 15.1 6 17.8 C 6 19.7 7.4 20.7 9 20.7 C 10.2 20.7 11 20.2 12 20.2 C 13 20.2 13.8 20.7 15 20.7 C 16.6 20.7 18 19.7 18 17.8 C 18 15.1 15 11.5 12 11.5 Z");
+    let toe = |x: f32, y: f32, rx: f32, ry: f32| PathBuilder::from_oval(Rect::from_xywh(x - rx, y - ry, rx * 2.0, ry * 2.0).unwrap()).unwrap();
+    for shape in [pad, toe(4.3, 11.0, 1.9, 2.5), toe(9.0, 5.7, 2.0, 2.7), toe(15.0, 5.7, 2.0, 2.7), toe(19.7, 11.0, 1.9, 2.5)] {
+        if active {
+            pm.fill_path(&shape, &p, FillRule::Winding, t, None);
         }
-    } else {
-        pm.stroke_path(&path("M 2.6 2.6 L 13.6 6.9 L 8.7 8.7 L 6.9 13.6 Z"), &p, &round(1.5), t, None);
+        pm.stroke_path(&shape, &p, &round(if active { 0.8 } else { 1.5 }), t, None);
     }
 }
 

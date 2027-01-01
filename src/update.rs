@@ -1,6 +1,7 @@
 //! Self-update from GitHub Releases.
 //!
-//! Every release carries `latest.txt` with the version and the SHA-256 of `tyktyk.exe`.
+//! Every release carries `latest.txt` with the version and the SHA-256 of `TykTyk-Setup.exe`,
+//! which is the program itself: only the file name makes it open as the installer.
 //! The new exe is checked, put next to the running one and swapped in by renaming.
 
 use std::{ffi::c_void, fs, path::{Path, PathBuf}};
@@ -28,7 +29,7 @@ fn try_update() -> Option<Outcome> {
     if !newer(&version, VERSION) {
         return Some(Outcome::UpToDate);
     }
-    let exe = get(&format!("{RELEASES}/download/v{version}/tyktyk.exe"), MAX_EXE)?;
+    let exe = get(&format!("{RELEASES}/download/v{version}/TykTyk-Setup.exe"), MAX_EXE)?;
     if !exe.starts_with(b"MZ") || sha256(&exe)? != hash {
         return None;
     }

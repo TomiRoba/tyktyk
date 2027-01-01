@@ -1,0 +1,106 @@
+//! A BGRA bitmap that both tiny-skia and GDI can draw into.
+
+use tiny_skia::PixmapMut;
+use windows::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+
+pub struct Surface {
+    pub dc: HDC,
+    bitmap: HBITMAP,
+    old: HGDIOBJ,
+    bits: *mut u8,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Surface {
+    pub fn new(w: i32, h: i32) -> Option<Surface> {
+        let (w, h) = (w.max(1), h.max(1));
+        unsafe {
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w,
+                    biHeight: -h,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let dc = CreateCompatibleDC(None);
+            let mut bits = std::ptr::null_mut();
+            let Ok(bitmap) = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(dc);
+                return None;
+            };
+            let old = SelectObject(dc, bitmap);
+            Some(Surface { dc, bitmap, old, bits: bits as *mut u8, w, h })
+        }
+    }
+
+    /// Reallocates only when the picture outgrows the current bitmap.
+    pub fn ensure(slot: &mut Option<Surface>, w: i32, h: i32) -> Option<&mut Surface> {
+        let fits = slot.as_ref().is_some_and(|s| s.w >= w && s.h >= h);
+        if !fits {
+            let (ow, oh) = slot.as_ref().map_or((0, 0), |s| (s.w, s.h));
+            *slot = None;
+            *slot = Surface::new((w.max(ow) + 63) & !63, (h.max(oh) + 63) & !63);
+        }
+        slot.as_mut()
+    }
+
+    pub fn pixels(&mut self) -> &mut [u8] {
+        unsafe {
+            let _ = GdiFlush();
+            std::slice::from_raw_parts_mut(self.bits, (self.w * self.h * 4) as usize)
+        }
+    }
+
+    pub fn pixmap(&mut self) -> PixmapMut<'_> {
+        let (w, h) = (self.w as u32, self.h as u32);
+        PixmapMut::from_bytes(self.pixels(), w, h).unwrap()
+    }
+
+    pub fn clear(&mut self, w: i32, h: i32) {
+        let stride = self.w as usize * 4;
+        for row in self.pixels().chunks_exact_mut(stride).take(h as usize) {
+            row[..w as usize * 4].fill(0);
+        }
+    }
+
+    /// Puts the top-left w×h part on screen as a per-pixel-alpha window.
+    pub fn present(&self, hwnd: HWND, x: i32, y: i32, w: i32, h: i32, alpha: f32) {
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            SourceConstantAlpha: (alpha.clamp(0.0, 1.0) * 255.0) as u8,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+            ..Default::default()
+        };
+        unsafe {
+            let _ = UpdateLayeredWindow(
+                hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: w, cy: h }),
+                self.dc, Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA,
+            );
+        }
+    }
+
+    pub fn icon(&self) -> HICON {
+        unsafe {
+            let mask = CreateBitmap(self.w, self.h, 1, 1, None);
+            let info = ICONINFO { fIcon: TRUE, hbmMask: mask, hbmColor: self.bitmap, ..Default::default() };
+            let icon = CreateIconIndirect(&info).unwrap_or_default();
+            let _ = DeleteObject(mask);
+            icon
+        }
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        unsafe {
+            SelectObject(self.dc, self.old);
+            let _ = DeleteObject(self.bitmap);
+            let _ = DeleteDC(self.dc);
+        }
+    }
+}

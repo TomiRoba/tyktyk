@@ -1,0 +1,33 @@
+name: Release
+# Push a tag like v0.2.0 (equal to the version in Cargo.toml) to ship an update.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      # No Visual C++ runtime needed on the user's machine.
+      RUSTFLAGS: -C target-feature=+crt-static
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match Cargo.toml
+        run: |
+          $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ("v$v" -ne $env:TAG) { throw "tag $env:TAG, but Cargo.toml says $v" }
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Publish
+        run: |
+          mkdir dist
+          copy target/release/tyktyk.exe dist/
+          $hash = (Get-FileHash dist/tyktyk.exe -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/dist/latest.txt", "version=$($env:TAG.Substring(1))`nsha256=$hash`n")
+          # Draft first: the release turns "latest" only once both files are there.
+          gh release create $env:TAG dist/tyktyk.exe dist/latest.txt --draft --generate-notes --title "TykTyk $env:TAG"
+          if ($LASTEXITCODE) { exit 1 }
+          gh release edit $env:TAG --draft=false --latest

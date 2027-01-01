@@ -24,13 +24,20 @@ fn main() {
     }
     let pose = Pose::REST;
     art::draw_pointer(&mut pm.as_mut(), 0, 0xFFFFFF, art::placement((760.0, 660.0), 1.0, 0.5, pose), pose);
-    for (i, on) in [false, true].into_iter().enumerate() {
-        let mut ic = Pixmap::new(64, 64).unwrap();
-        art::draw_tray(&mut ic.as_mut(), 64.0, 0xFFFFFF, on);
-        pm.draw_pixmap(40 + 80 * i as i32, 660, ic.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
-        let mut ic = Pixmap::new(16, 16).unwrap();
-        art::draw_tray(&mut ic.as_mut(), 16.0, 0xFFFFFF, on);
-        pm.draw_pixmap(40 + 80 * i as i32, 740, ic.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    for (row, (back, ink)) in [(0x1C1C1C, 0xFFFFFF), (0xF3F3F3, 0x1A1A1A)].into_iter().enumerate() {
+        let mut x = 20;
+        for on in [false, true] {
+            for px in [128u32, 32, 24, 20, 16] {
+                let mut ic = Pixmap::new(px, px).unwrap();
+                art::draw_tray(&mut ic.as_mut(), px as f32, ink, on);
+                let mut tile = Pixmap::new(px + 12, px + 12).unwrap();
+                tile.fill(art::rgb(back, 1.0));
+                tile.draw_pixmap(6, 6, ic.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                pm.draw_pixmap(x, 620 + 150 * row as i32, tile.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                x += px as i32 + 12;
+            }
+            x += 16;
+        }
     }
     let mut pngs = vec![];
     for (i, s) in [256u32, 64, 48, 32, 16].into_iter().enumerate() {

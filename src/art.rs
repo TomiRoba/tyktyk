@@ -314,24 +314,31 @@ pub fn draw_flash(pm: &mut PixmapMut, level: u8, center: (f32, f32), radius: f32
     }
 }
 
-/// Minimal tray glyph: a one-colour pointing hand, with a dot while the pointer is on.
+const FIST: &str = "M 6.3 8.6 L 11.2 8.6 L 11.2 11.2 L 9.9 12.8 L 6.9 12.8 L 4.4 10.2 Z";
+const FINGER: &str = "M 6.4 2.7 L 6.4 9.4";
+
+/// Pointing hand on a 16-unit grid.
+fn glyph(pm: &mut PixmapMut, p: &Paint, t: Transform) {
+    let fist = path(FIST);
+    pm.fill_path(&fist, p, FillRule::Winding, t, None);
+    pm.stroke_path(&fist, p, &round(2.4), t, None);
+    pm.stroke_path(&path(FINGER), p, &round(3.4), t, None);
+}
+
+/// One-colour tray icon. Off: a thin outline. On: a solid tile with the hand cut out of it.
 pub fn draw_tray(pm: &mut PixmapMut, size: f32, color: u32, active: bool) {
     let t = Transform::from_scale(size / 16.0, size / 16.0);
-    let c = rgb(color, 1.0);
-    for (d, w) in [
-        ("M 6.2 2.2 L 6.2 9", 2.6),
-        ("M 2.6 8 L 4.4 10.6", 2.2),
-        ("M 5.4 8 L 11.6 8 L 11.4 12 L 9.8 13.8 L 6.4 13.8 L 4.6 11.4 Z", 1.6),
-    ] {
-        let p = path(d);
-        if w < 2.0 {
-            pm.fill_path(&p, &paint(c), FillRule::Winding, t, None);
-        }
-        pm.stroke_path(&p, &paint(c), &round(w), t, None);
-    }
+    let p = paint(rgb(color, 1.0));
+    let mut cut = paint(rgb(0, 1.0));
+    cut.blend_mode = BlendMode::DestinationOut;
     if active {
-        let dot = PathBuilder::from_circle(12.6, 3.4, 2.7).unwrap();
-        pm.fill_path(&dot, &paint(c), FillRule::Winding, t, None);
+        pm.fill_path(&round_rect(0.4, 0.4, 15.2, 15.2, 4.4), &p, FillRule::Winding, t, None);
+        glyph(pm, &cut, t.pre_translate(1.75, 1.7).pre_scale(0.8, 0.8));
+    } else {
+        glyph(pm, &p, t);
+        // Same hand, slimmer: what is left is an even contour.
+        pm.fill_path(&path(FIST), &cut, FillRule::Winding, t, None);
+        pm.stroke_path(&path(FINGER), &cut, &round(1.1), t, None);
     }
 }
 

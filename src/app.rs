@@ -1,14 +1,14 @@
 //! The resident part: tray icon, hotkeys, single instance and update schedule.
 //! With the pointer off this is one thread blocked in GetMessage.
 
-use crate::{art, canvas, config::*, gfx::Surface, overlay::Overlay, presentation::Presentation, settings, sound, update, win::*};
+use crate::{art, canvas, config::*, gfx::Surface, overlay::Overlay, presentation::Presentation, settings, setup, sound, update, win::*};
 use std::{cell::Cell, sync::mpsc::Sender};
 use windows::{core::*, Win32::{
     Foundation::*, System::{Registry::*, Threading::*},
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 }};
 
-const CLASS: PCWSTR = w!("TykTykApp");
+pub const CLASS: PCWSTR = w!("TykTykApp");
 const MSG_TRAY: u32 = WM_APP + 10;
 const MSG_SHOW: u32 = WM_APP + 11;
 const MSG_UPDATE: u32 = WM_APP + 12;
@@ -53,6 +53,9 @@ pub fn run() {
     let has = |a: &str| args.iter().any(|x| x == a);
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if setup::handle(&args) {
+            return;
+        }
         let Ok(mutex) = CreateMutexW(None, false, w!("TykTyk.SingleInstance")) else { return };
         // After an update the old copy needs a moment to leave.
         let wait = if has("--updated") { 8000 } else { 0 };
@@ -68,6 +71,7 @@ pub fn run() {
             return;
         }
         update::clean();
+        setup::sync_version();
         register(CLASS, wndproc, false);
         let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("TykTyk"), WS_POPUP, 0, 0, 0, 0, None, None, instance(), None) else { return };
         let (cfg, first_run) = Config::load();
@@ -425,11 +429,26 @@ pub fn set_autostart(on: bool) {
     unsafe {
         if on {
             let Ok(exe) = std::env::current_exe() else { return };
-            let v = wide(&format!("\"{}\" --tray", exe.display()));
-            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("TykTyk"), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2);
+            autostart_exe(&exe);
         } else {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("TykTyk"));
         }
+    }
+}
+
+/// Path that Windows starts at sign-in, if any.
+pub fn autostart_target() -> Option<String> {
+    let mut buf = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, w!("TykTyk"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut size)) }.ok().ok()?;
+    let s = String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)]);
+    s.split('"').nth(1).map(str::to_owned)
+}
+
+pub fn autostart_exe(exe: &std::path::Path) {
+    let v = wide(&format!("\"{}\" --tray", exe.display()));
+    unsafe {
+        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("TykTyk"), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2);
     }
 }
 

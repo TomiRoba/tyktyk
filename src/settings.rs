@@ -1,11 +1,11 @@
 //! The settings window. Drawn by hand, so it needs no UI toolkit; closing it frees everything.
 
-use crate::{app::*, art, config::Hotkey, gfx::Surface, motion::*, sound, update, win::*};
+use crate::{app::*, art, config::Hotkey, gfx::{Align, Surface}, motion::*, sound, update, win::*};
 use std::cell::Cell;
 use tiny_skia::{FillRule, LineCap, PathBuilder, Stroke, Transform};
 use windows::{core::*, Win32::{
-    Foundation::*, Graphics::{Dwm::*, Gdi::*},
-    UI::{Controls::{Dialogs::*, *}, HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    Foundation::*, Graphics::Gdi::*,
+    UI::{Controls::{Dialogs::*, WM_MOUSELEAVE}, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 }};
 
 const CLASS: PCWSTR = w!("TykTykSettings");
@@ -157,35 +157,7 @@ pub fn open() {
             let _ = SetForegroundWindow(u.hwnd);
             return;
         }
-        register(CLASS, wndproc, true);
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let mut p = POINT::default();
-        let _ = GetCursorPos(&mut p);
-        let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
-        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(monitor, &mut info);
-        let (mut dpi, mut dy) = (96, 96);
-        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dy);
-        let work = info.rcWork;
-        let mut frame = RECT::default();
-        let _ = AdjustWindowRectExForDpi(&mut frame, style, false, WINDOW_EX_STYLE(0), dpi);
-        let (fw, fh) = (frame.right - frame.left, frame.bottom - frame.top);
-        // Never taller than the screen, whatever the display scaling.
-        let scale = (dpi as f32 / 96.0)
-            .min((work.bottom - work.top - fh) as f32 / H)
-            .min((work.right - work.left - fw) as f32 / W);
-        let (w, h) = ((W * scale) as i32 + fw, (H * scale) as i32 + fh);
-        let (x, y) = ((work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2);
-        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("TykTyk"), style, x, y, w, h, None, None, instance(), None) else { return };
-        plain_caption(hwnd);
-        for (kind, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
-            let px = GetSystemMetricsForDpi(metric, dpi);
-            if let Some(mut s) = Surface::new(px, px) {
-                s.clear(px, px);
-                art::draw_app_icon(&mut s.pixmap(), px as f32);
-                SendMessageW(hwnd, WM_SETICON, WPARAM(kind as usize), LPARAM(s.icon().0 as isize));
-            }
-        }
+        let Some((hwnd, scale)) = open_panel(CLASS, w!("TykTyk"), wndproc, W, H) else { return };
         let mut u = Box::new(Ui {
             hwnd,
             surface: None,
@@ -207,24 +179,6 @@ pub fn open() {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
     }
-}
-
-/// Empty title bar in the window's own colour. The title and icon stay for the taskbar and Alt+Tab.
-unsafe fn plain_caption(hwnd: HWND) {
-    let hide = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
-    let opts = WTA_OPTIONS { dwFlags: hide, dwMask: hide };
-    let _ = SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, &opts as *const _ as _, std::mem::size_of::<WTA_OPTIONS>() as u32);
-    // Windows 11 only; Windows 10 keeps its standard bar.
-    for (attr, c) in [(DWMWA_CAPTION_COLOR, BACK), (DWMWA_BORDER_COLOR, INK)] {
-        let bgr = (c & 0xFF) << 16 | c & 0xFF00 | c >> 16;
-        let _ = DwmSetWindowAttribute(hwnd, attr, &bgr as *const _ as _, 4);
-    }
-}
-
-enum Align {
-    Left,
-    Center,
-    Right,
 }
 
 struct Text {
@@ -641,23 +595,8 @@ impl Ui {
             }
         }
         unsafe {
-            SetBkMode(surface.dc, TRANSPARENT);
             for t in &texts {
-                let font = CreateFontW(-(t.size * scale).round() as i32, 0, 0, 0, t.weight, 0, 0, 0, DEFAULT_CHARSET.0 as u32,
-                    OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-                let old = SelectObject(surface.dc, font);
-                SetTextColor(surface.dc, COLORREF((t.color & 0xFF) << 16 | t.color & 0xFF00 | t.color >> 16));
-                let px = |v: f32| (v * scale).round() as i32;
-                let mut rc = RECT { left: px(t.rect.x), top: px(t.rect.y), right: px(t.rect.x + t.rect.w), bottom: px(t.rect.y + t.rect.h) };
-                let align = match t.align {
-                    Align::Left => DT_LEFT,
-                    Align::Center => DT_CENTER,
-                    Align::Right => DT_RIGHT,
-                };
-                let mut s: Vec<u16> = t.text.encode_utf16().collect();
-                DrawTextW(surface.dc, &mut s, &mut rc, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP);
-                SelectObject(surface.dc, old);
-                let _ = DeleteObject(font);
+                surface.text(scale, (t.rect.x, t.rect.y, t.rect.w, t.rect.h), &t.text, t.size, t.weight, t.color, t.align);
             }
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(self.hwnd, &mut ps);

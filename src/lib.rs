@@ -7,6 +7,7 @@ pub mod motion;
 pub mod overlay;
 pub mod presentation;
 pub mod settings;
+pub mod setup;
 pub mod sound;
 pub mod update;
 pub mod win;

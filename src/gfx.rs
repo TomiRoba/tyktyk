@@ -1,7 +1,14 @@
 //! A BGRA bitmap that both tiny-skia and GDI can draw into.
 
 use tiny_skia::PixmapMut;
-use windows::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+use windows::{core::w, Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*}};
+
+#[derive(Clone, Copy)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
 
 pub struct Surface {
     pub dc: HDC,
@@ -81,6 +88,30 @@ impl Surface {
                 hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: w, cy: h }),
                 self.dc, Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA,
             );
+        }
+    }
+
+    /// One line of interface text; `rect` is x, y, w, h before scaling.
+    #[allow(clippy::too_many_arguments)]
+    pub fn text(&self, scale: f32, rect: (f32, f32, f32, f32), text: &str, size: f32, weight: i32, color: u32, align: Align) {
+        let px = |v: f32| (v * scale).round() as i32;
+        let (x, y, w, h) = rect;
+        let mut rc = RECT { left: px(x), top: px(y), right: px(x + w), bottom: px(y + h) };
+        let align = match align {
+            Align::Left => DT_LEFT,
+            Align::Center => DT_CENTER,
+            Align::Right => DT_RIGHT,
+        };
+        let mut s: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let font = CreateFontW(-px(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32,
+                CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
+            let old = SelectObject(self.dc, font);
+            SetBkMode(self.dc, TRANSPARENT);
+            SetTextColor(self.dc, COLORREF((color & 0xFF) << 16 | color & 0xFF00 | color >> 16));
+            DrawTextW(self.dc, &mut s, &mut rc, align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+            SelectObject(self.dc, old);
+            let _ = DeleteObject(font);
         }
     }
 

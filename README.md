@@ -2,7 +2,9 @@
 
 **Рука на палке вместо курсора. Тыкает при каждом клике.** Бесплатно, с открытым кодом, для Windows 10 и 11.
 
-[**Скачать tyktyk.exe**](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [English](#english)
+[**Скачать установщик**](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe) · [Версия без установки](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe) · [English](#english)
+
+Установщик спросит папку, ярлыки и запуск вместе с Windows. Права администратора не нужны. Удаляется через «Параметры» → «Приложения».
 
 ![Настройки](assets/settings.png)
 
@@ -43,6 +45,8 @@ cargo build --release
 ## English
 
 **A hand on a stick instead of your cursor. It taps on every click.** Free and open source, for Windows 10 and 11.
+
+[**Download the installer**](https://github.com/TomiRoba/tyktyk/releases/latest/download/TykTyk-Setup.exe) · [Portable exe](https://github.com/TomiRoba/tyktyk/releases/latest/download/tyktyk.exe)
 
 - Faster clicking means bigger swings and louder comic bursts; clicks still work as usual.
 - Five pointers, any colour, five sizes, a mood slider, built-in sounds or your own file.

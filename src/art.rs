@@ -314,31 +314,20 @@ pub fn draw_flash(pm: &mut PixmapMut, level: u8, center: (f32, f32), radius: f32
     }
 }
 
-const FIST: &str = "M 6.3 8.6 L 11.2 8.6 L 11.2 11.2 L 9.9 12.8 L 6.9 12.8 L 4.4 10.2 Z";
-const FINGER: &str = "M 6.4 2.7 L 6.4 9.4";
-
-/// Pointing hand on a 16-unit grid.
-fn glyph(pm: &mut PixmapMut, p: &Paint, t: Transform) {
-    let fist = path(FIST);
-    pm.fill_path(&fist, p, FillRule::Winding, t, None);
-    pm.stroke_path(&fist, p, &round(2.4), t, None);
-    pm.stroke_path(&path(FINGER), p, &round(3.4), t, None);
-}
-
-/// One-colour tray icon. Off: a thin outline. On: a solid tile with the hand cut out of it.
+/// One-colour tray icon on a 16-unit grid. Off: an outlined cursor arrow.
+/// On: a solid arrow with three tap marks around its tip.
 pub fn draw_tray(pm: &mut PixmapMut, size: f32, color: u32, active: bool) {
     let t = Transform::from_scale(size / 16.0, size / 16.0);
     let p = paint(rgb(color, 1.0));
-    let mut cut = paint(rgb(0, 1.0));
-    cut.blend_mode = BlendMode::DestinationOut;
     if active {
-        pm.fill_path(&round_rect(0.4, 0.4, 15.2, 15.2, 4.4), &p, FillRule::Winding, t, None);
-        glyph(pm, &cut, t.pre_translate(1.75, 1.7).pre_scale(0.8, 0.8));
+        let arrow = path("M 5.6 5.6 L 14.4 8.9 L 10.5 10.5 L 8.9 14.4 Z");
+        pm.fill_path(&arrow, &p, FillRule::Winding, t, None);
+        pm.stroke_path(&arrow, &p, &round(1.5), t, None);
+        for mark in ["M 6 0.9 L 6 2.5", "M 0.9 6 L 2.5 6", "M 2 2 L 3.2 3.2"] {
+            pm.stroke_path(&path(mark), &p, &round(1.5), t, None);
+        }
     } else {
-        glyph(pm, &p, t);
-        // Same hand, slimmer: what is left is an even contour.
-        pm.fill_path(&path(FIST), &cut, FillRule::Winding, t, None);
-        pm.stroke_path(&path(FINGER), &cut, &round(1.1), t, None);
+        pm.stroke_path(&path("M 2.6 2.6 L 13.6 6.9 L 8.7 8.7 L 6.9 13.6 Z"), &p, &round(1.5), t, None);
     }
 }
 

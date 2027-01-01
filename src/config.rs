@@ -56,6 +56,14 @@ pub fn custom_sound_path() -> PathBuf {
     dir().join("custom-sound.wav")
 }
 
+/// Uninstall: removes our files only, and the folder if nothing else is in it.
+pub fn remove() {
+    for f in ["config.ini", "config.tmp", "custom-sound.wav"] {
+        let _ = fs::remove_file(dir().join(f));
+    }
+    let _ = fs::remove_dir(dir());
+}
+
 impl Config {
     pub fn load() -> (Config, bool) {
         match fs::read_to_string(dir().join("config.ini")) {

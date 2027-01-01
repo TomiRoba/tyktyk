@@ -1,6 +1,6 @@
 [package]
 name = "tyktyk"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Turns the Windows cursor into a tiny tapping hand"
 license = "MIT"

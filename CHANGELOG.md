@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- The hand can hide after 1 or 2 seconds, or after any number you type: click the seconds next to the slider.
+
 ## 0.2.6
 
 - Settings: choose how long the hand waits before it hides, from 3 seconds to a minute, or never.

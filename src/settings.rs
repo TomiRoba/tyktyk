@@ -22,7 +22,9 @@ const WHITE: u32 = 0xFFFFFF;
 const COLORS: [u32; 9] = [0xFFFFFF, 0xF8D3B0, 0xC98A5E, 0x6B4226, 0xFFD23F, 0xFF7AB6, 0x3B82F6, 0x35C46A, 0x1A1A1A];
 const PENS: [u32; 5] = [0xFF2B2B, 0xFFD23F, 0x35C46A, 0x3B82F6, 0xFFFFFF];
 /// Choices for hiding an idle hand, in seconds; 0 is never.
-const AWAY: [u32; 7] = [3, 6, 10, 15, 30, 60, 0];
+const AWAY: [u32; 9] = [1, 2, 3, 6, 10, 15, 30, 60, 0];
+/// The longest wait that can be typed in.
+const AWAY_MAX: u32 = 3600;
 const TIMER: usize = 1;
 const MSG_DIALOG: u32 = WM_APP + 1;
 
@@ -43,6 +45,7 @@ enum Id {
     KeyPresent,
     Present,
     Away,
+    AwayField,
     Autostart,
     AutoUpdate,
     Update,
@@ -88,7 +91,8 @@ fn rect(id: Id) -> Rect {
         Id::KeyToggle => r(588.0, 508.0, 140.0, 26.0),
         Id::KeyPresent => r(532.0, 540.0, 140.0, 26.0),
         Id::Present => r(684.0, 540.0, 44.0, 26.0),
-        Id::Away => r(452.0, 572.0, 206.0, 26.0),
+        Id::Away => r(442.0, 572.0, 196.0, 26.0),
+        Id::AwayField => r(644.0, 572.0, 84.0, 26.0),
         Id::Autostart => r(684.0, 604.0, 44.0, 26.0),
         Id::AutoUpdate => r(684.0, 636.0, 44.0, 26.0),
         Id::Update => r(506.0, 636.0, 166.0, 26.0),
@@ -107,13 +111,28 @@ fn stops(id: Id) -> usize {
     }
 }
 
+/// Where a wait sits on its slider; a typed-in number may fall between two stops.
+fn away_position(seconds: u32) -> f32 {
+    let last = AWAY.len() - 1;
+    if seconds == 0 {
+        return 1.0;
+    }
+    let i = AWAY[..last].iter().rposition(|&s| s <= seconds).unwrap_or(0);
+    let part = if i + 1 < last {
+        (seconds - AWAY[i]) as f32 / (AWAY[i + 1] - AWAY[i]) as f32
+    } else {
+        0.5 * (seconds > AWAY[i]) as u8 as f32
+    };
+    (i as f32 + part) / last as f32
+}
+
 fn controls() -> Vec<Id> {
     let mut v = vec![Id::Power];
     v.extend((0..art::STYLES).map(Id::Style));
     v.extend((0..COLORS.len()).map(Id::Color));
     v.extend([Id::CustomColor, Id::Size, Id::Flashes, Id::Mood, Id::Mute]);
     v.extend((0..=sound::CUSTOM).map(Id::Sound));
-    v.extend([Id::Volume, Id::KeyToggle, Id::KeyPresent, Id::Present, Id::Away, Id::Autostart, Id::AutoUpdate, Id::Update]);
+    v.extend([Id::Volume, Id::KeyToggle, Id::KeyPresent, Id::Present, Id::Away, Id::AwayField, Id::Autostart, Id::AutoUpdate, Id::Update]);
     v.extend((0..PENS.len()).map(Id::Pen));
     v.extend([Id::CustomPen, Id::Draw, Id::Preview]);
     v
@@ -129,6 +148,8 @@ struct Ui {
     drag: Option<Id>,
     focus: Option<Id>,
     capture: Option<Id>,
+    /// Digits entered so far into the seconds field.
+    typing: Option<String>,
     autostart: bool,
     knobs: [f32; TOGGLES.len()],
     tap: Tap,
@@ -179,6 +200,7 @@ pub fn open() {
             drag: None,
             focus: None,
             capture: None,
+            typing: None,
             autostart: autostart(),
             knobs: [0.0; TOGGLES.len()],
             tap: Tap::default(),
@@ -277,8 +299,7 @@ impl Ui {
         match id {
             Id::Size => c.size as f32 / (art::SIZES.len() - 1) as f32,
             Id::Mood => c.mood,
-            // A value typed into the file by hand shows at the nearest longer stop.
-            Id::Away => AWAY.iter().position(|&s| s == c.away || (c.away != 0 && s > c.away)).unwrap_or(AWAY.len() - 2) as f32 / (AWAY.len() - 1) as f32,
+            Id::Away => away_position(c.away),
             _ => c.volume,
         }
     }
@@ -360,9 +381,21 @@ impl Ui {
                 a.cfg.pen = PENS[i];
                 a.apply();
             }
+            Id::AwayField => self.typing = Some(String::new()),
             Id::Size | Id::Mood | Id::Volume | Id::Away => {}
         }
         refresh();
+    }
+
+    /// Leaves the seconds field; an empty one keeps the old value.
+    fn end_typing(&mut self, keep: bool) {
+        let Some(text) = self.typing.take() else { return };
+        if let (true, Ok(n)) = (keep, text.parse::<u32>()) {
+            let a = app();
+            a.cfg.away = n.min(AWAY_MAX);
+            a.apply();
+        }
+        self.redraw();
     }
 
     fn end_capture(&mut self, key: Option<Hotkey>) {
@@ -397,6 +430,19 @@ impl Ui {
             } else if mods & !4 != 0 || (0x70..=0x87).contains(&vk) {
                 self.end_capture(Some(Hotkey { mods, key: vk }));
             }
+            return true;
+        }
+        if let Some(text) = &mut self.typing {
+            match vk {
+                0x30..=0x39 | 0x60..=0x69 if text.len() < 4 => text.push((b'0' + (vk & 0x0F) as u8) as char),
+                0x08 => {
+                    text.pop();
+                }
+                0x0D | 0x09 => self.end_typing(true),
+                0x1B => self.end_typing(false),
+                _ => {}
+            }
+            self.redraw();
             return true;
         }
         let list = controls();
@@ -539,8 +585,14 @@ impl Ui {
             ] {
                 say(292.0, y, 290.0, 26.0, s, 14.0, 500, INK, Align::Left);
             }
-            let away = if cfg.away == 0 { tr("never", "никогда").to_string() } else { format!("{} {}", cfg.away, tr("s", "сек")) };
-            say(658.0, 572.0, 70.0, 26.0, &away, 14.0, 600, INK, Align::Right);
+            let (b, unit_s) = (rect(Id::AwayField), tr("s", "сек"));
+            let (label, typing) = match &self.typing {
+                Some(s) => (format!("{s}| {unit_s}"), true),
+                None if cfg.away == 0 => (tr("never", "никогда").to_string(), false),
+                None => (format!("{} {unit_s}", cfg.away), false),
+            };
+            bx(pm, b, 8.0, if typing { INK } else if self.hover == Some(Id::AwayField) { TILE_HI } else { TILE });
+            say(b.x, b.y, b.w, b.h, &label, 13.0, 600, if typing { WHITE } else { INK }, Align::Center);
             for (id, key, ok) in [(Id::KeyToggle, cfg.toggle_key, a.keys_ok[0]), (Id::KeyPresent, cfg.present_key, a.keys_ok[1])] {
                 let b = rect(id);
                 let active = self.capture == Some(id);
@@ -708,6 +760,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             let p = at();
             u.focus = None;
             u.end_capture(None);
+            u.end_typing(true);
             match hit(p) {
                 Some(id @ (Id::Size | Id::Mood | Id::Volume | Id::Away)) => {
                     u.drag = Some(id);
@@ -734,7 +787,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
         }
-        WM_KILLFOCUS => u.end_capture(None),
+        WM_KILLFOCUS => {
+            u.end_capture(None);
+            u.end_typing(true);
+        }
         MSG_DIALOG => {
             match wp.0 {
                 1 => pick_color(hwnd, &mut app().cfg.color),
@@ -749,10 +805,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_DESTROY => {
             u.end_capture(None);
+            u.end_typing(true);
             drop(Box::from_raw(UI.replace(std::ptr::null_mut())));
             app().maybe_restart();
         }
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_waits_fit_the_slider() {
+        for (i, &s) in AWAY.iter().enumerate() {
+            assert_eq!(away_position(s), i as f32 / (AWAY.len() - 1) as f32);
+        }
+        let all: Vec<f32> = [1, 2, 4, 6, 8, 25, 60, 90, AWAY_MAX, 0].map(away_position).to_vec();
+        assert!(all.windows(2).all(|w| w[0] <= w[1]) && all.iter().all(|v| (0.0..=1.0).contains(v)));
+    }
 }

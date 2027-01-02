@@ -10,7 +10,7 @@ use windows::{core::*, Win32::{
 
 const CLASS: PCWSTR = w!("TykTykSettings");
 const W: f32 = 760.0;
-const H: f32 = 680.0;
+const H: f32 = 712.0;
 const BACK: u32 = art::SUN;
 const CARD: u32 = 0xFFF1C2;
 const TILE: u32 = 0xFFE493;
@@ -21,6 +21,8 @@ const BERRY: u32 = art::BERRY;
 const WHITE: u32 = 0xFFFFFF;
 const COLORS: [u32; 9] = [0xFFFFFF, 0xF8D3B0, 0xC98A5E, 0x6B4226, 0xFFD23F, 0xFF7AB6, 0x3B82F6, 0x35C46A, 0x1A1A1A];
 const PENS: [u32; 5] = [0xFF2B2B, 0xFFD23F, 0x35C46A, 0x3B82F6, 0xFFFFFF];
+/// Choices for hiding an idle hand, in seconds; 0 is never.
+const AWAY: [u32; 7] = [3, 6, 10, 15, 30, 60, 0];
 const TIMER: usize = 1;
 const MSG_DIALOG: u32 = WM_APP + 1;
 
@@ -40,6 +42,7 @@ enum Id {
     KeyToggle,
     KeyPresent,
     Present,
+    Away,
     Autostart,
     AutoUpdate,
     Update,
@@ -71,8 +74,8 @@ const SLIDER_W: f32 = 340.0;
 
 fn rect(id: Id) -> Rect {
     match id {
-        Id::Preview => r(0.0, 64.0, 264.0, 500.0),
-        Id::Power => r(20.0, 576.0, 232.0, 60.0),
+        Id::Preview => r(0.0, 64.0, 264.0, 532.0),
+        Id::Power => r(20.0, 608.0, 232.0, 60.0),
         Id::Style(i) => r(292.0 + 89.0 * i as f32, 54.0, 80.0, 80.0),
         Id::Color(i) => r(292.0 + 44.0 * i as f32, 148.0, 32.0, 32.0),
         Id::CustomColor => r(292.0 + 44.0 * 9.0, 148.0, 32.0, 32.0),
@@ -85,12 +88,22 @@ fn rect(id: Id) -> Rect {
         Id::KeyToggle => r(588.0, 508.0, 140.0, 26.0),
         Id::KeyPresent => r(532.0, 540.0, 140.0, 26.0),
         Id::Present => r(684.0, 540.0, 44.0, 26.0),
-        Id::Autostart => r(684.0, 572.0, 44.0, 26.0),
-        Id::AutoUpdate => r(684.0, 604.0, 44.0, 26.0),
-        Id::Update => r(506.0, 604.0, 166.0, 26.0),
-        Id::Draw => r(684.0, 636.0, 44.0, 26.0),
-        Id::Pen(i) => r(502.0 + 29.0 * i as f32, 636.0, 26.0, 26.0),
-        Id::CustomPen => r(502.0 + 29.0 * 5.0, 636.0, 26.0, 26.0),
+        Id::Away => r(452.0, 572.0, 206.0, 26.0),
+        Id::Autostart => r(684.0, 604.0, 44.0, 26.0),
+        Id::AutoUpdate => r(684.0, 636.0, 44.0, 26.0),
+        Id::Update => r(506.0, 636.0, 166.0, 26.0),
+        Id::Draw => r(684.0, 668.0, 44.0, 26.0),
+        Id::Pen(i) => r(502.0 + 29.0 * i as f32, 668.0, 26.0, 26.0),
+        Id::CustomPen => r(502.0 + 29.0 * 5.0, 668.0, 26.0, 26.0),
+    }
+}
+
+/// Marked positions of a stepped slider; 0 for a smooth one.
+fn stops(id: Id) -> usize {
+    match id {
+        Id::Size => art::SIZES.len(),
+        Id::Away => AWAY.len(),
+        _ => 0,
     }
 }
 
@@ -100,7 +113,7 @@ fn controls() -> Vec<Id> {
     v.extend((0..COLORS.len()).map(Id::Color));
     v.extend([Id::CustomColor, Id::Size, Id::Flashes, Id::Mood, Id::Mute]);
     v.extend((0..=sound::CUSTOM).map(Id::Sound));
-    v.extend([Id::Volume, Id::KeyToggle, Id::KeyPresent, Id::Present, Id::Autostart, Id::AutoUpdate, Id::Update]);
+    v.extend([Id::Volume, Id::KeyToggle, Id::KeyPresent, Id::Present, Id::Away, Id::Autostart, Id::AutoUpdate, Id::Update]);
     v.extend((0..PENS.len()).map(Id::Pen));
     v.extend([Id::CustomPen, Id::Draw, Id::Preview]);
     v
@@ -264,6 +277,8 @@ impl Ui {
         match id {
             Id::Size => c.size as f32 / (art::SIZES.len() - 1) as f32,
             Id::Mood => c.mood,
+            // A value typed into the file by hand shows at the nearest longer stop.
+            Id::Away => AWAY.iter().position(|&s| s == c.away || (c.away != 0 && s > c.away)).unwrap_or(AWAY.len() - 2) as f32 / (AWAY.len() - 1) as f32,
             _ => c.volume,
         }
     }
@@ -273,6 +288,7 @@ impl Ui {
         let c = &mut app().cfg;
         match id {
             Id::Size => c.size = (v * (art::SIZES.len() - 1) as f32).round() as usize,
+            Id::Away => c.away = AWAY[(v * (AWAY.len() - 1) as f32).round() as usize],
             Id::Mood => c.mood = (v * 20.0).round() / 20.0,
             Id::Volume => c.volume = (v * 20.0).round() / 20.0,
             _ => return,
@@ -344,7 +360,7 @@ impl Ui {
                 a.cfg.pen = PENS[i];
                 a.apply();
             }
-            Id::Size | Id::Mood | Id::Volume => {}
+            Id::Size | Id::Mood | Id::Volume | Id::Away => {}
         }
         refresh();
     }
@@ -403,8 +419,8 @@ impl Ui {
             }
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN => {
                 let dir = if matches!(VIRTUAL_KEY(vk as u16), VK_RIGHT | VK_UP) { 1.0 } else { -1.0 };
-                if let Some(f @ (Id::Size | Id::Mood | Id::Volume)) = self.focus {
-                    let step = if f == Id::Size { 0.25 } else { 0.05 };
+                if let Some(f @ (Id::Size | Id::Mood | Id::Volume | Id::Away)) = self.focus {
+                    let step = if stops(f) > 0 { 1.0 / (stops(f) - 1) as f32 } else { 0.05 };
                     self.set_slider(f, Self::slider_value(f) + dir * step);
                 }
             }
@@ -460,10 +476,10 @@ impl Ui {
             let b = rect(Id::Power);
             bx(pm, b, 14.0, if self.hover == Some(Id::Power) { 0x392E63 } else { INK });
             say(b.x, b.y, b.w, b.h, if a.enabled() { tr("Turn off", "Выключить") } else { tr("Turn on", "Включить") }, 19.0, 700, WHITE, Align::Center);
-            say(20.0, 642.0, 232.0, 24.0, &key_name(cfg.toggle_key), 13.0, 500, INK, Align::Center);
+            say(20.0, 674.0, 232.0, 24.0, &key_name(cfg.toggle_key), 13.0, 500, INK, Align::Center);
 
             // Cards
-            for (y, h) in [(16.0, 234.0), (262.0, 106.0), (380.0, 114.0), (502.0, 166.0)] {
+            for (y, h) in [(16.0, 234.0), (262.0, 106.0), (380.0, 114.0), (502.0, 198.0)] {
                 bx(pm, r(276.0, y, 468.0, h), 18.0, CARD);
             }
             let head = 16.0;
@@ -516,12 +532,15 @@ impl Ui {
             for (y, s) in [
                 (508.0, tr("Show or hide the hand", "Показать или убрать руку")),
                 (540.0, tr("Presentation mode", "Режим презентации")),
-                (572.0, tr("Start with Windows", "Запускать с Windows")),
-                (636.0, tr("Draw: hold right, press left", "Рисование: ПКМ + ЛКМ")),
-                (604.0, tr("Update automatically", "Обновлять автоматически")),
+                (572.0, tr("Hide when idle", "Прятать без движения")),
+                (604.0, tr("Start with Windows", "Запускать с Windows")),
+                (668.0, tr("Draw: hold right, press left", "Рисование: ПКМ + ЛКМ")),
+                (636.0, tr("Update automatically", "Обновлять автоматически")),
             ] {
                 say(292.0, y, 290.0, 26.0, s, 14.0, 500, INK, Align::Left);
             }
+            let away = if cfg.away == 0 { tr("never", "никогда").to_string() } else { format!("{} {}", cfg.away, tr("s", "сек")) };
+            say(658.0, 572.0, 70.0, 26.0, &away, 14.0, 600, INK, Align::Right);
             for (id, key, ok) in [(Id::KeyToggle, cfg.toggle_key, a.keys_ok[0]), (Id::KeyPresent, cfg.present_key, a.keys_ok[1])] {
                 let b = rect(id);
                 let active = self.capture == Some(id);
@@ -571,7 +590,7 @@ impl Ui {
                 let knob = PathBuilder::from_circle(b.x + 13.0 + 18.0 * k, b.y + 13.0, 9.5).unwrap();
                 pm.fill_path(&knob, &art::paint(art::rgb(WHITE, 1.0)), FillRule::Winding, tf, None);
             }
-            for id in [Id::Size, Id::Mood, Id::Volume] {
+            for id in [Id::Size, Id::Mood, Id::Volume, Id::Away] {
                 let (b, v) = (rect(id), Self::slider_value(id));
                 let (x0, x1, y) = (b.x + 12.0, b.x + b.w - 12.0, b.y + b.h / 2.0);
                 let x = x0 + (x1 - x0) * v;
@@ -579,7 +598,7 @@ impl Ui {
                 if x - x0 > 1.0 {
                     bx(pm, r(x0, y - 3.0, x - x0, 6.0), 3.0, INK);
                 }
-                let stops = if id == Id::Size { art::SIZES.len() } else { 0 };
+                let stops = stops(id);
                 for s in 0..stops {
                     let sx = x0 + (x1 - x0) * s as f32 / (stops - 1) as f32;
                     bx(pm, r(sx - 3.0, y - 6.0, 6.0, 12.0), 3.0, if sx <= x { INK } else { TRACK });
@@ -690,7 +709,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             u.focus = None;
             u.end_capture(None);
             match hit(p) {
-                Some(id @ (Id::Size | Id::Mood | Id::Volume)) => {
+                Some(id @ (Id::Size | Id::Mood | Id::Volume | Id::Away)) => {
                     u.drag = Some(id);
                     SetCapture(hwnd);
                     u.drag_to(id, p.0);

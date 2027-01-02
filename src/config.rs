@@ -26,6 +26,8 @@ pub struct Config {
     /// Holding the right button and pressing the left one opens the drawing canvas.
     pub draw: bool,
     pub pen: u32,
+    /// Seconds without the mouse before the hand leaves the screen; 0 keeps it there.
+    pub away: u32,
     /// How many more times the canvas explains its two buttons.
     pub hints: u8,
 }
@@ -46,6 +48,7 @@ impl Default for Config {
             auto_update: true,
             draw: true,
             pen: 0xFF2B2B,
+            away: 6,
             hints: 2,
         }
     }
@@ -85,10 +88,10 @@ impl Config {
 
     fn render(&self) -> String {
         format!(
-            "style={}\ncolor={:06X}\nsize={}\nmood={}\nflashes={}\ntone={}\nvolume={}\nmuted={}\ntoggle_key={},{}\npresent_key={},{}\nauto_update={}\ndraw={}\npen={:06X}\nhints={}\n",
+            "style={}\ncolor={:06X}\nsize={}\nmood={}\nflashes={}\ntone={}\nvolume={}\nmuted={}\ntoggle_key={},{}\npresent_key={},{}\nauto_update={}\ndraw={}\npen={:06X}\naway={}\nhints={}\n",
             self.style, self.color, self.size, self.mood, self.flashes, self.sound, self.volume, self.muted,
             self.toggle_key.mods, self.toggle_key.key, self.present_key.mods, self.present_key.key, self.auto_update,
-            self.draw, self.pen, self.hints
+            self.draw, self.pen, self.away, self.hints
         )
     }
 
@@ -124,6 +127,7 @@ impl Config {
                 "auto_update" => set(&mut c.auto_update, v),
                 "draw" => set(&mut c.draw, v),
                 "pen" => c.pen = u32::from_str_radix(v, 16).unwrap_or(c.pen) & 0xFFFFFF,
+                "away" => set(&mut c.away, v),
                 "hints" => set(&mut c.hints, v),
                 _ => {}
             }
@@ -143,7 +147,7 @@ mod tests {
 
     #[test]
     fn round_trip_and_bad_values() {
-        let c = Config { style: 3, color: 0x12AB34, mood: 0.25, muted: true, sound: 2, hints: 0, ..Config::default() };
+        let c = Config { style: 3, color: 0x12AB34, mood: 0.25, muted: true, sound: 2, away: 0, hints: 0, ..Config::default() };
         assert_eq!(Config::parse(&c.render()), c);
         let bad = Config::parse("style=99\nsize=-1\nmood=NaN\nvolume=7\ntone=77\njunk");
         assert_eq!(bad.sound, crate::sound::CUSTOM);

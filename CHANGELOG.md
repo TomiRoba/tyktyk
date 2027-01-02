@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+
+- Settings: choose how long the hand waits before it hides, from 3 seconds to a minute, or never.
+
 ## 0.2.5
 
 - The hand leaves the screen after six seconds without the mouse, so it is not in the way of a video. Any movement or click brings it back.

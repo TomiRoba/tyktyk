@@ -21,8 +21,6 @@ const TIMER_MENU: usize = 1;
 const TIMER_COVER: usize = 2;
 /// Wakes a resting hand when it is time to leave the screen.
 const TIMER_AWAY: usize = 3;
-/// Seconds without the mouse before the hand gets out of the way of a video.
-const AWAY_AFTER: f64 = 6.0;
 const FADE: f64 = 0.3;
 /// Pixels the mouse must travel to count as used; a shaken desk moves it less.
 const NUDGE: i32 = 3;
@@ -444,13 +442,14 @@ impl State {
             (self.used, self.used_at) = (t, p);
         }
         let rest = t - self.used;
+        let away_after = if self.cfg.away == 0 { f64::INFINITY } else { self.cfg.away as f64 };
         if self.suspended {
             self.away = false;
             self.hide();
             return self.draw_flashes(t);
         }
 
-        if rest >= AWAY_AFTER + FADE {
+        if rest >= away_after + FADE {
             if !self.away {
                 self.away = true;
                 self.leave();
@@ -489,14 +488,14 @@ impl State {
         }
         let behind = self.covered && self.draw_cursor(tilt, pose);
         if !self.covered {
-            let alpha = 1.0 - ((rest - AWAY_AFTER) / FADE).max(0.0) as f32;
+            let alpha = 1.0 - ((rest - away_after) / FADE).max(0.0) as f32;
             self.draw_pointer(p, tilt, pose, alpha);
             self.glove.take_off();
         }
         let flashing = self.draw_flashes(t);
-        let busy = !still || !self.tap.idle() || flashing || behind || look_again || rest >= AWAY_AFTER;
-        if !busy {
-            SetTimer(self.hwnd, TIMER_AWAY, ((AWAY_AFTER - rest) * 1000.0) as u32 + 10, None);
+        let busy = !still || !self.tap.idle() || flashing || behind || look_again || rest >= away_after;
+        if !busy && self.cfg.away != 0 {
+            SetTimer(self.hwnd, TIMER_AWAY, ((away_after - rest) * 1000.0) as u32 + 10, None);
         }
         busy
     }

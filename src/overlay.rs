@@ -19,6 +19,13 @@ const MSG_RECHECK: u32 = WM_APP + 3;
 const TIMER_MENU: usize = 1;
 /// Runs while the hand is the mouse cursor, to notice the Start menu closing under a still mouse.
 const TIMER_COVER: usize = 2;
+/// Wakes a resting hand when it is time to leave the screen.
+const TIMER_AWAY: usize = 3;
+/// Seconds without the mouse before the hand gets out of the way of a video.
+const AWAY_AFTER: f64 = 6.0;
+const FADE: f64 = 0.3;
+/// Pixels the mouse must travel to count as used; a shaken desk moves it less.
+const NUDGE: i32 = 3;
 const FLASHES: usize = 3;
 const FLASH_RADIUS: f32 = 50.0;
 
@@ -81,6 +88,7 @@ struct Shown {
     pose: Pose,
     offset: (i32, i32),
     clipped: bool,
+    alpha: f32,
 }
 
 struct Flash {
@@ -102,6 +110,12 @@ struct State {
     sound: Sender<sound::Cmd>,
     hooks: [HWINEVENTHOOK; 3],
     watch_from: f64,
+    /// When and where the mouse was last used.
+    used: f64,
+    used_at: POINT,
+    away: bool,
+    /// Raw input can arrive before the cursor has moved, so each one earns a second look.
+    look_again: bool,
     tilt: Tilt,
     tap: Tap,
     series: Series,
@@ -199,6 +213,10 @@ impl State {
             sound,
             hooks: [hook(EVENT_SYSTEM_FOREGROUND), hook(EVENT_SYSTEM_DESKTOPSWITCH), hook(EVENT_SYSTEM_MENUPOPUPSTART)],
             watch_from: 0.0,
+            used: now(),
+            used_at: POINT::default(),
+            away: false,
+            look_again: false,
             tilt: Tilt::default(),
             tap: Tap::default(),
             series: Series::default(),
@@ -252,6 +270,7 @@ impl State {
     unsafe fn handle(&mut self, msg: &MSG) {
         match msg.message {
             WM_INPUT => {
+                self.look_again = true;
                 if !self.presenting.load(Relaxed) {
                     self.buttons(HRAWINPUT(msg.lParam.0 as _));
                 }
@@ -264,6 +283,10 @@ impl State {
                 self.glove.stale();
             }
             MSG_RECHECK => self.recheck(),
+            // The next frame checks the clock.
+            WM_TIMER if msg.wParam.0 == TIMER_AWAY => {
+                let _ = KillTimer(self.hwnd, TIMER_AWAY);
+            }
             WM_TIMER if msg.wParam.0 == TIMER_COVER => {
                 let _ = KillTimer(self.hwnd, TIMER_COVER); // the next frame sets it again if needed
                 self.last_cover_check = -1.0;
@@ -291,6 +314,7 @@ impl State {
         if flags == 0 {
             return;
         }
+        self.used = now();
         for (down, up, bit) in [(RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, 1), (RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP, 2)] {
             if flags & up as u16 != 0 {
                 self.buttons &= !bit;
@@ -318,6 +342,7 @@ impl State {
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         let t = now();
+        self.used = t;
         self.watch();
         let hit = self.series.press(t, self.cfg.mood);
         self.tap.press(hit, t);
@@ -392,9 +417,18 @@ impl State {
         self.presses.clear();
     }
 
+    /// Takes the hand off the screen and keeps the system cursor hidden too.
+    unsafe fn leave(&mut self) {
+        self.cursor_hidden = MagShowSystemCursor(false).as_bool();
+        self.glove.take_off();
+        let _ = ShowWindow(self.hwnd, SW_HIDE);
+        self.shown = None;
+    }
+
     /// Draws one frame; returns whether another one is needed.
     unsafe fn frame(&mut self) -> bool {
         let t = now();
+        let look_again = std::mem::take(&mut self.look_again);
         let dt = (t - self.last) as f32;
         self.last = t;
         let mut p = POINT::default();
@@ -406,9 +440,26 @@ impl State {
             self.covered = self.is_covered(p);
             self.stay_on_top();
         }
+        if (p.x - self.used_at.x).abs() >= NUDGE || (p.y - self.used_at.y).abs() >= NUDGE {
+            (self.used, self.used_at) = (t, p);
+        }
+        let rest = t - self.used;
         if self.suspended {
+            self.away = false;
             self.hide();
             return self.draw_flashes(t);
+        }
+
+        if rest >= AWAY_AFTER + FADE {
+            if !self.away {
+                self.away = true;
+                self.leave();
+            }
+            return self.draw_flashes(t) || look_again;
+        }
+        if self.away {
+            self.away = false;
+            self.tilt.reset();
         }
 
         let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
@@ -438,11 +489,16 @@ impl State {
         }
         let behind = self.covered && self.draw_cursor(tilt, pose);
         if !self.covered {
-            self.draw_pointer(p, tilt, pose);
+            let alpha = 1.0 - ((rest - AWAY_AFTER) / FADE).max(0.0) as f32;
+            self.draw_pointer(p, tilt, pose, alpha);
             self.glove.take_off();
         }
         let flashing = self.draw_flashes(t);
-        !still || !self.tap.idle() || flashing || behind
+        let busy = !still || !self.tap.idle() || flashing || behind || look_again || rest >= AWAY_AFTER;
+        if !busy {
+            SetTimer(self.hwnd, TIMER_AWAY, ((AWAY_AFTER - rest) * 1000.0) as u32 + 10, None);
+        }
+        busy
     }
 
     unsafe fn draw_cursor(&mut self, tilt: f32, pose: Pose) -> bool {
@@ -460,11 +516,11 @@ impl State {
         behind
     }
 
-    unsafe fn draw_pointer(&mut self, p: POINT, tilt: f32, pose: Pose) {
+    unsafe fn draw_pointer(&mut self, p: POINT, tilt: f32, pose: Pose, alpha: f32) {
         // Lean changes below a tenth of a degree are invisible; reuse the picture.
         let tilt = (tilt * 600.0).round() / 600.0;
         if let Some(s) = self.shown {
-            if s.tilt == tilt && s.pose == pose && !s.clipped {
+            if s.tilt == tilt && s.pose == pose && s.alpha == alpha && !s.clipped {
                 let _ = UpdateLayeredWindow(self.hwnd, None, Some(&POINT { x: p.x + s.offset.0, y: p.y + s.offset.1 }),
                     None, None, None, COLORREF(0), None, UPDATE_LAYERED_WINDOW_FLAGS(0));
                 return;
@@ -486,14 +542,14 @@ impl State {
         s.clear(w, h);
         let place = art::placement((px - cut.0 as f32, py - cut.1 as f32), unit, tilt, pose);
         art::draw_pointer(&mut s.pixmap(), self.cfg.style, self.cfg.color, place, pose);
-        s.present(self.hwnd, cut.0, cut.1, w, h, 1.0);
+        s.present(self.hwnd, cut.0, cut.1, w, h, alpha);
         if self.shown.is_none() {
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
         }
         if !self.cursor_hidden {
             self.cursor_hidden = MagShowSystemCursor(false).as_bool();
         }
-        self.shown = Some(Shown { tilt, pose, offset: (cut.0 - p.x, cut.1 - p.y), clipped: cut != full });
+        self.shown = Some(Shown { tilt, pose, offset: (cut.0 - p.x, cut.1 - p.y), clipped: cut != full, alpha });
     }
 
     unsafe fn spawn_flash(&mut self, level: u8, at: POINT, t: f64) {

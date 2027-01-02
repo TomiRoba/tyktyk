@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- The hand leaves the screen after six seconds without the mouse, so it is not in the way of a video. Any movement or click brings it back.
+
 ## 0.2.4
 
 - The hand no longer hides when Start, quick settings or notifications open under a still mouse.

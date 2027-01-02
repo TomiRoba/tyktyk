@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8
+
+- Line thickness: turn the wheel while drawing, or use the new slider in Settings.
+
 ## 0.2.7
 
 - The hand can hide after 1 or 2 seconds, or after any number you type: click the seconds next to the slider.

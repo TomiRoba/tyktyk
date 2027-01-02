@@ -12,6 +12,8 @@ pub const CLASS: PCWSTR = w!("TykTykApp");
 const MSG_TRAY: u32 = WM_APP + 10;
 const MSG_SHOW: u32 = WM_APP + 11;
 const MSG_UPDATE: u32 = WM_APP + 12;
+/// The wheel changed the line while drawing.
+pub const MSG_THICK: u32 = WM_APP + 14;
 /// The canvas has shown its label once more.
 pub const MSG_HINT: u32 = WM_APP + 13;
 const TIMER_FIRST_CHECK: usize = 1;
@@ -337,7 +339,7 @@ impl App {
                 self.apply();
                 settings::refresh();
             }
-            7 => canvas::open(self.cfg.pen, false),
+            7 => canvas::open(self.cfg.pen, self.cfg.thick, false),
             4 => settings::open(),
             5 => self.update_clicked(),
             6 => {
@@ -473,6 +475,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             _ => {}
         },
         MSG_SHOW => settings::open(),
+        MSG_THICK => {
+            a.cfg.thick = wp.0 as u32;
+            a.apply();
+            settings::refresh();
+        }
         MSG_HINT => {
             a.cfg.hints = canvas::HINTS.load(std::sync::atomic::Ordering::SeqCst);
             a.cfg.save();

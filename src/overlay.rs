@@ -274,7 +274,7 @@ impl State {
                 }
             }
             MSG_TAP => self.press(),
-            MSG_DRAW if self.cfg.draw => canvas::open(self.cfg.pen, false),
+            MSG_DRAW if self.cfg.draw => canvas::open(self.cfg.pen, self.cfg.thick, false),
             MSG_CONFIG => {
                 self.cfg = self.shared.lock().unwrap().clone();
                 self.shown = None;
@@ -326,7 +326,7 @@ impl State {
             let left_joined = flags & RI_MOUSE_LEFT_BUTTON_DOWN as u16 != 0 && self.buttons & 2 != 0;
             if left_joined && self.cfg.draw {
                 self.buttons = 0;
-                canvas::open(self.cfg.pen, true);
+                canvas::open(self.cfg.pen, self.cfg.thick, true);
             } else {
                 self.press();
             }

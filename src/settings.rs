@@ -1,6 +1,6 @@
 //! The settings window. Drawn by hand, so it needs no UI toolkit; closing it frees everything.
 
-use crate::{app::*, art, config::Hotkey, gfx::{Align, Surface}, motion::*, sound, update, win::*};
+use crate::{app::*, art, canvas::THICK, config::Hotkey, gfx::{Align, Surface}, motion::*, sound, update, win::*};
 use std::cell::Cell;
 use tiny_skia::{FillRule, LineCap, PathBuilder, Stroke, Transform};
 use windows::{core::*, Win32::{
@@ -10,7 +10,7 @@ use windows::{core::*, Win32::{
 
 const CLASS: PCWSTR = w!("TykTykSettings");
 const W: f32 = 760.0;
-const H: f32 = 712.0;
+const H: f32 = 744.0;
 const BACK: u32 = art::SUN;
 const CARD: u32 = 0xFFF1C2;
 const TILE: u32 = 0xFFE493;
@@ -52,6 +52,7 @@ enum Id {
     Draw,
     Pen(usize),
     CustomPen,
+    Thick,
 }
 
 #[derive(Clone, Copy)]
@@ -77,8 +78,8 @@ const SLIDER_W: f32 = 340.0;
 
 fn rect(id: Id) -> Rect {
     match id {
-        Id::Preview => r(0.0, 64.0, 264.0, 532.0),
-        Id::Power => r(20.0, 608.0, 232.0, 60.0),
+        Id::Preview => r(0.0, 64.0, 264.0, 564.0),
+        Id::Power => r(20.0, 640.0, 232.0, 60.0),
         Id::Style(i) => r(292.0 + 89.0 * i as f32, 54.0, 80.0, 80.0),
         Id::Color(i) => r(292.0 + 44.0 * i as f32, 148.0, 32.0, 32.0),
         Id::CustomColor => r(292.0 + 44.0 * 9.0, 148.0, 32.0, 32.0),
@@ -99,6 +100,7 @@ fn rect(id: Id) -> Rect {
         Id::Draw => r(684.0, 668.0, 44.0, 26.0),
         Id::Pen(i) => r(502.0 + 29.0 * i as f32, 668.0, 26.0, 26.0),
         Id::CustomPen => r(502.0 + 29.0 * 5.0, 668.0, 26.0, 26.0),
+        Id::Thick => r(442.0, 700.0, 196.0, 26.0),
     }
 }
 
@@ -134,7 +136,7 @@ fn controls() -> Vec<Id> {
     v.extend((0..=sound::CUSTOM).map(Id::Sound));
     v.extend([Id::Volume, Id::KeyToggle, Id::KeyPresent, Id::Present, Id::Away, Id::AwayField, Id::Autostart, Id::AutoUpdate, Id::Update]);
     v.extend((0..PENS.len()).map(Id::Pen));
-    v.extend([Id::CustomPen, Id::Draw, Id::Preview]);
+    v.extend([Id::CustomPen, Id::Draw, Id::Thick, Id::Preview]);
     v
 }
 
@@ -300,6 +302,7 @@ impl Ui {
             Id::Size => c.size as f32 / (art::SIZES.len() - 1) as f32,
             Id::Mood => c.mood,
             Id::Away => away_position(c.away),
+            Id::Thick => (c.thick - THICK.start()) as f32 / (THICK.end() - THICK.start()) as f32,
             _ => c.volume,
         }
     }
@@ -310,6 +313,7 @@ impl Ui {
         match id {
             Id::Size => c.size = (v * (art::SIZES.len() - 1) as f32).round() as usize,
             Id::Away => c.away = AWAY[(v * (AWAY.len() - 1) as f32).round() as usize],
+            Id::Thick => c.thick = THICK.start() + (v * (THICK.end() - THICK.start()) as f32).round() as u32,
             Id::Mood => c.mood = (v * 20.0).round() / 20.0,
             Id::Volume => c.volume = (v * 20.0).round() / 20.0,
             _ => return,
@@ -382,7 +386,7 @@ impl Ui {
                 a.apply();
             }
             Id::AwayField => self.typing = Some(String::new()),
-            Id::Size | Id::Mood | Id::Volume | Id::Away => {}
+            Id::Size | Id::Mood | Id::Volume | Id::Away | Id::Thick => {}
         }
         refresh();
     }
@@ -465,7 +469,7 @@ impl Ui {
             }
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN => {
                 let dir = if matches!(VIRTUAL_KEY(vk as u16), VK_RIGHT | VK_UP) { 1.0 } else { -1.0 };
-                if let Some(f @ (Id::Size | Id::Mood | Id::Volume | Id::Away)) = self.focus {
+                if let Some(f @ (Id::Size | Id::Mood | Id::Volume | Id::Away | Id::Thick)) = self.focus {
                     let step = if stops(f) > 0 { 1.0 / (stops(f) - 1) as f32 } else { 0.05 };
                     self.set_slider(f, Self::slider_value(f) + dir * step);
                 }
@@ -522,10 +526,10 @@ impl Ui {
             let b = rect(Id::Power);
             bx(pm, b, 14.0, if self.hover == Some(Id::Power) { 0x392E63 } else { INK });
             say(b.x, b.y, b.w, b.h, if a.enabled() { tr("Turn off", "Выключить") } else { tr("Turn on", "Включить") }, 19.0, 700, WHITE, Align::Center);
-            say(20.0, 674.0, 232.0, 24.0, &key_name(cfg.toggle_key), 13.0, 500, INK, Align::Center);
+            say(20.0, 706.0, 232.0, 24.0, &key_name(cfg.toggle_key), 13.0, 500, INK, Align::Center);
 
             // Cards
-            for (y, h) in [(16.0, 234.0), (262.0, 106.0), (380.0, 114.0), (502.0, 198.0)] {
+            for (y, h) in [(16.0, 234.0), (262.0, 106.0), (380.0, 114.0), (502.0, 230.0)] {
                 bx(pm, r(276.0, y, 468.0, h), 18.0, CARD);
             }
             let head = 16.0;
@@ -580,6 +584,7 @@ impl Ui {
                 (540.0, tr("Presentation mode", "Режим презентации")),
                 (572.0, tr("Hide when idle", "Прятать без движения")),
                 (604.0, tr("Start with Windows", "Запускать с Windows")),
+                (700.0, tr("Line thickness", "Толщина линии")),
                 (668.0, tr("Draw: hold right, press left", "Рисование: ПКМ + ЛКМ")),
                 (636.0, tr("Update automatically", "Обновлять автоматически")),
             ] {
@@ -605,6 +610,12 @@ impl Ui {
                     format!("{} {}", key_name(key), tr("(taken)", "(занято)"))
                 };
                 say(b.x, b.y, b.w, b.h, &label, if ok { 13.0 } else { 11.5 }, 600, if active { WHITE } else { INK }, Align::Center);
+            }
+            // The line exactly as it will be drawn.
+            let sample = art::path("M 662 713 L 710 713");
+            for (w, c) in [(cfg.thick + 4, INK), (cfg.thick, cfg.pen)] {
+                let st = Stroke { width: w as f32, line_cap: LineCap::Round, ..Default::default() };
+                pm.stroke_path(&sample, &art::paint(art::rgb(c, 1.0)), &st, tf, None);
             }
             let pen_custom = !PENS.contains(&cfg.pen);
             for i in 0..=PENS.len() {
@@ -642,7 +653,7 @@ impl Ui {
                 let knob = PathBuilder::from_circle(b.x + 13.0 + 18.0 * k, b.y + 13.0, 9.5).unwrap();
                 pm.fill_path(&knob, &art::paint(art::rgb(WHITE, 1.0)), FillRule::Winding, tf, None);
             }
-            for id in [Id::Size, Id::Mood, Id::Volume, Id::Away] {
+            for id in [Id::Size, Id::Mood, Id::Volume, Id::Away, Id::Thick] {
                 let (b, v) = (rect(id), Self::slider_value(id));
                 let (x0, x1, y) = (b.x + 12.0, b.x + b.w - 12.0, b.y + b.h / 2.0);
                 let x = x0 + (x1 - x0) * v;
@@ -762,7 +773,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             u.end_capture(None);
             u.end_typing(true);
             match hit(p) {
-                Some(id @ (Id::Size | Id::Mood | Id::Volume | Id::Away)) => {
+                Some(id @ (Id::Size | Id::Mood | Id::Volume | Id::Away | Id::Thick)) => {
                     u.drag = Some(id);
                     SetCapture(hwnd);
                     u.drag_to(id, p.0);

@@ -1,5 +1,5 @@
 //! Drawing on the screen: a see-through sheet over one monitor.
-//! Left button draws, right button (or Esc) wipes the sheet and leaves.
+//! Left button draws, the wheel sets the line thickness, right button (or Esc) wipes the sheet and leaves.
 //! The sheet, its bitmap and its thread exist only while it is open.
 
 use crate::{app, art, gfx::Surface, overlay, win::*};
@@ -14,18 +14,21 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Openings left that still show the label with the rules.
 pub static HINTS: AtomicU8 = AtomicU8::new(0);
 const CLASS: PCWSTR = w!("TykTykCanvas");
+/// Line thickness, pixels at 100% scale.
+pub const THICK: std::ops::RangeInclusive<u32> = 2..=24;
+const TIMER_SAMPLE: usize = 1;
 
 pub fn active() -> bool {
     ACTIVE.load(SeqCst)
 }
 
 /// `release_left`: the app underneath already saw the left button go down, so let go of it there.
-pub fn open(pen: u32, release_left: bool) {
+pub fn open(pen: u32, thick: u32, release_left: bool) {
     if ACTIVE.swap(true, SeqCst) {
         return;
     }
     let spawned = std::thread::Builder::new().name("canvas".into()).spawn(move || {
-        unsafe { run(pen, release_left) };
+        unsafe { run(pen, thick, release_left) };
         ACTIVE.store(false, SeqCst);
     });
     if spawned.is_err() {
@@ -39,6 +42,9 @@ struct Canvas {
     origin: POINT,
     dpi: f32,
     pen: u32,
+    thick: u32,
+    /// A dot by the pointer that shows the new thickness for a moment.
+    sample: Option<(HWND, Surface)>,
     /// The right button went down here, so its release means "leave". The release that ends
     /// the opening chord has no matching press and is ignored.
     leaving: bool,
@@ -48,7 +54,7 @@ struct Canvas {
 
 thread_local!(static CANVAS: Cell<*mut Canvas> = const { Cell::new(std::ptr::null_mut()) });
 
-unsafe fn run(pen: u32, release_left: bool) {
+unsafe fn run(pen: u32, thick: u32, release_left: bool) {
     register(CLASS, wndproc, false);
     let mut p = POINT::default();
     let _ = GetCursorPos(&mut p);
@@ -68,6 +74,8 @@ unsafe fn run(pen: u32, release_left: bool) {
         origin: POINT { x: b.left, y: b.top },
         dpi: dpi as f32 / 96.0,
         pen,
+        thick,
+        sample: None,
         leaving: false,
         last: None,
         mid: (0.0, 0.0),
@@ -91,6 +99,14 @@ unsafe fn run(pen: u32, release_left: bool) {
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
         DispatchMessageW(&msg);
+    }
+    if let Some((h, _)) = c.sample.take() {
+        let _ = DestroyWindow(h);
+    }
+    if c.thick != thick {
+        if let Ok(h) = FindWindowW(app::CLASS, None) {
+            let _ = PostMessageW(h, app::MSG_THICK, WPARAM(c.thick as usize), LPARAM(0));
+        }
     }
     for i in (0..6).rev() {
         c.show(i as f32 / 6.0);
@@ -120,7 +136,7 @@ impl Canvas {
         if !hint {
             return;
         }
-        let text = tr("Left button draws · right button exits", "Левая кнопка рисует · правая выходит");
+        let text = tr("Left button draws · wheel sets thickness · right exits", "Левая кнопка рисует · колёсико меняет толщину · правая выходит");
         unsafe {
             let dc = self.surface.dc;
             let font = CreateFontW(-(15.0 * k) as i32, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32,
@@ -161,6 +177,37 @@ impl Canvas {
         self.surface.present(self.hwnd, self.origin.x, self.origin.y, self.surface.w, self.surface.h, alpha);
     }
 
+    unsafe fn turn_wheel(&mut self, delta: i16) {
+        let step = if self.thick >= 10 { 2 } else { 1 };
+        let next = if delta > 0 { self.thick + step } else { self.thick - step };
+        self.thick = next.clamp(*THICK.start(), *THICK.end());
+        let side = (40.0 * self.dpi) as i32;
+        if self.sample.is_none() {
+            let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            let Ok(h) = CreateWindowExW(style, CLASS, w!("TykTyk line"), WS_POPUP, 0, 0, 1, 1, None, None, instance(), None) else { return };
+            let Some(s) = Surface::new(side, side) else {
+                let _ = DestroyWindow(h);
+                return;
+            };
+            self.sample = Some((h, s));
+        }
+        let Some((h, s)) = &mut self.sample else { return };
+        s.clear(side, side);
+        let (mid, r) = (side as f32 / 2.0, self.thick as f32 * self.dpi / 2.0);
+        for (radius, color) in [(r + 2.0 * self.dpi, art::INK), (r, self.pen)] {
+            if let Some(dot) = PathBuilder::from_circle(mid, mid, radius) {
+                s.pixmap().fill_path(&dot, &art::paint(art::rgb(color, 1.0)), FillRule::Winding, Transform::identity(), None);
+            }
+        }
+        // Up and to the left of the tip, where the hand does not cover it.
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let away = (30.0 * self.dpi) as i32 + side / 2;
+        s.present(*h, p.x - away, p.y - away, side, side, 1.0);
+        let _ = ShowWindow(*h, SW_SHOWNOACTIVATE);
+        SetTimer(self.hwnd, TIMER_SAMPLE, 800, None);
+    }
+
     /// Adds one smoothed piece of line and sends only that piece to the screen.
     fn line_to(&mut self, p: (f32, f32)) {
         let Some(last) = self.last else { return };
@@ -174,7 +221,7 @@ impl Canvas {
     }
 
     fn ink(&mut self, pb: PathBuilder, pts: &[(f32, f32)]) {
-        let (pen, rim) = (6.0 * self.dpi, 10.0 * self.dpi);
+        let (pen, rim) = (self.thick as f32 * self.dpi, (self.thick + 4) as f32 * self.dpi);
         let Some(path) = pb.finish() else { return };
         {
             let mut pm = self.surface.pixmap();
@@ -231,6 +278,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 c.line_to(p);
                 c.last = None;
                 let _ = ReleaseCapture();
+            }
+        }
+        WM_MOUSEWHEEL => c.turn_wheel((wp.0 >> 16) as i16),
+        WM_TIMER => {
+            let _ = KillTimer(hwnd, TIMER_SAMPLE);
+            if let Some((h, _)) = &c.sample {
+                let _ = ShowWindow(*h, SW_HIDE);
             }
         }
         WM_RBUTTONDOWN => c.leaving = true,

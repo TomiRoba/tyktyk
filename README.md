@@ -36,6 +36,7 @@ TykTyk swaps your mouse pointer for a hand on a long stick. It leans into every 
 | --- | --- |
 | Show or hide the hand | `Ctrl` `Alt` `P`, or click the tray icon |
 | Start drawing | With the hand on: hold the right button, press the left |
+| Line thickness | Mouse wheel while drawing |
 | Draw / finish | Left button / right button or `Esc` |
 | Presentation mode | `Ctrl` `Alt` `T` |
 | Menu and settings | Right-click the tray icon |

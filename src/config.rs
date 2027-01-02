@@ -26,6 +26,8 @@ pub struct Config {
     /// Holding the right button and pressing the left one opens the drawing canvas.
     pub draw: bool,
     pub pen: u32,
+    /// Thickness of the drawn line in pixels at 100% scale.
+    pub thick: u32,
     /// Seconds without the mouse before the hand leaves the screen; 0 keeps it there.
     pub away: u32,
     /// How many more times the canvas explains its two buttons.
@@ -48,6 +50,7 @@ impl Default for Config {
             auto_update: true,
             draw: true,
             pen: 0xFF2B2B,
+            thick: 6,
             away: 6,
             hints: 2,
         }
@@ -88,10 +91,10 @@ impl Config {
 
     fn render(&self) -> String {
         format!(
-            "style={}\ncolor={:06X}\nsize={}\nmood={}\nflashes={}\ntone={}\nvolume={}\nmuted={}\ntoggle_key={},{}\npresent_key={},{}\nauto_update={}\ndraw={}\npen={:06X}\naway={}\nhints={}\n",
+            "style={}\ncolor={:06X}\nsize={}\nmood={}\nflashes={}\ntone={}\nvolume={}\nmuted={}\ntoggle_key={},{}\npresent_key={},{}\nauto_update={}\ndraw={}\npen={:06X}\nthick={}\naway={}\nhints={}\n",
             self.style, self.color, self.size, self.mood, self.flashes, self.sound, self.volume, self.muted,
             self.toggle_key.mods, self.toggle_key.key, self.present_key.mods, self.present_key.key, self.auto_update,
-            self.draw, self.pen, self.away, self.hints
+            self.draw, self.pen, self.thick, self.away, self.hints
         )
     }
 
@@ -127,6 +130,7 @@ impl Config {
                 "auto_update" => set(&mut c.auto_update, v),
                 "draw" => set(&mut c.draw, v),
                 "pen" => c.pen = u32::from_str_radix(v, 16).unwrap_or(c.pen) & 0xFFFFFF,
+                "thick" => set(&mut c.thick, v),
                 "away" => set(&mut c.away, v),
                 "hints" => set(&mut c.hints, v),
                 _ => {}
@@ -134,6 +138,7 @@ impl Config {
         }
         c.style = c.style.min(crate::art::STYLES - 1);
         c.size = c.size.min(crate::art::SIZES.len() - 1);
+        c.thick = c.thick.clamp(*crate::canvas::THICK.start(), *crate::canvas::THICK.end());
         c.sound = c.sound.min(crate::sound::CUSTOM);
         c.mood = if c.mood.is_finite() { c.mood.clamp(0.0, 1.0) } else { 0.5 };
         c.volume = if c.volume.is_finite() { c.volume.clamp(0.0, 1.0) } else { 0.6 };
@@ -147,9 +152,10 @@ mod tests {
 
     #[test]
     fn round_trip_and_bad_values() {
-        let c = Config { style: 3, color: 0x12AB34, mood: 0.25, muted: true, sound: 2, away: 0, hints: 0, ..Config::default() };
+        let c = Config { style: 3, color: 0x12AB34, mood: 0.25, muted: true, sound: 2, away: 0, thick: 17, hints: 0, ..Config::default() };
         assert_eq!(Config::parse(&c.render()), c);
-        let bad = Config::parse("style=99\nsize=-1\nmood=NaN\nvolume=7\ntone=77\njunk");
+        let bad = Config::parse("style=99\nsize=-1\nmood=NaN\nvolume=7\ntone=77\nthick=900\njunk");
+        assert_eq!(bad.thick, 24);
         assert_eq!(bad.sound, crate::sound::CUSTOM);
         let old = |v| Config::parse(v).sound;
         assert_eq!([old("sound=0"), old("sound=1"), old("sound=2"), old("sound=3"), old("sound=4")], [0, 0, 1, 0, 2]);
